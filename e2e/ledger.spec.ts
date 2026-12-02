@@ -1,13 +1,19 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-test("give ৳5,000 credit and receive ৳3,000 leaves ৳2,000", async ({ page }) => {
+async function signIn(page: Page) {
   await page.context().clearCookies();
   await page.goto("/login");
   await page.evaluate(() => window.localStorage.clear());
-  await page.getByTestId("login-phone").fill("01711345678");
-  await page.getByTestId("login-password").fill("aadai123");
-  await page.getByTestId("login-submit").click();
-  await expect(page).toHaveURL(/dashboard/);
+  await expect(async () => {
+    await page.getByTestId("login-phone").fill("01711345678");
+    await page.getByTestId("login-password").fill("aadai123");
+    await page.getByTestId("login-submit").click();
+    await expect(page).toHaveURL(/dashboard/, { timeout: 4_000 });
+  }).toPass({ timeout: 20_000 });
+}
+
+test("give ৳5,000 credit and receive ৳3,000 leaves ৳2,000", async ({ page }) => {
+  await signIn(page);
 
   await page.goto("/customers/cus_salma");
   await expect(page.getByTestId("party-balance")).toContainText("০");
