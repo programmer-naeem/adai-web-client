@@ -131,7 +131,7 @@
 - [ ] **[JUNIOR]** GET /members, PUT /members/{id} (role/branch/active), GET /roles, GET /permissions. **Depends on:** invitations. **AC:** Manager cannot assign Owner role (403); integration tests for 200/403/404.
 
 **Web (Next.js)**
-- [x] **[LEAD]** BFF auth route handlers (/api/auth/*) with httpOnly refresh cookie; access token kept in memory; route protection middleware. *(mock data, API wiring pending)*
+- [x] **[LEAD]** BFF auth route handlers (/api/auth/*) with httpOnly refresh cookie; access token kept in memory; route protection middleware. *(real API refresh rotation wired; mock mode unchanged)*
 - [x] **[JUNIOR]** Login, signup, OTP verify, forgot-password pages from Stitch designs (Bangla first). **Depends on:** BFF handlers. **AC:** full signup with test OTP works; form errors shown in Bangla from ProblemDetails; works at 360 px width. *(mock data, API wiring pending)*
 - [x] **[JUNIOR]** Members page: list, invite dialog (phone + role), change role, deactivate. **AC:** matches Stitch; buttons hidden when user lacks permission. *(mock data, API wiring pending)*
 
@@ -153,8 +153,8 @@
 - [ ] **[LEAD]** POST /tenant/period-lock (BR-2.7) enforcement hook for ledger.
 
 **Web**
-- [x] **[JUNIOR]** Create-business wizard + business switcher in top bar (Stitch). **AC:** new user creates a business and lands on dashboard; switching business reloads data. *(mock data, API wiring pending)*
-- [x] **[JUNIOR]** Settings → Business profile & preferences pages. **AC:** saves and shows success toast; Bangla/English labels. *(mock data, API wiring pending)*
+- [x] **[JUNIOR]** Create-business wizard + business switcher in top bar (Stitch). **AC:** new user creates a business and lands on dashboard; switching business reloads data. *(real API: POST /tenants then switch-tenant; mock unchanged)*
+- [x] **[JUNIOR]** Settings → Business profile & preferences pages. **AC:** saves and shows success toast; Bangla/English labels. *(real API GET/PUT /tenant and /tenant/settings; checklist from GET /tenant/setup-checklist)*
 
 **Mobile**
 - [ ] **[JUNIOR]** Business picker & create-business screen; settings screen (language, app lock, logout). **AC:** matches Stitch; language change applies instantly.
@@ -173,9 +173,9 @@
 - [ ] **[JUNIOR]** EF configurations & migration for Parties, PartyGroups, PartyConsents, ConsentEvents with indexes from §10.4. **Depends on:** LEAD review of entity design. **AC:** migration applies cleanly; indexes exist (check with SSMS/sql query).
 
 **Web**
-- [x] **[JUNIOR]** Customer list page (TanStack Table, server pagination, debounce search, filters, Bangla numerals toggle) from Stitch. **AC:** matches Stitch; empty state and loading skeleton; works at 360 px. *(mock data, API wiring pending)*
-- [x] **[JUNIOR]** Add/Edit customer form (Zod mirrors backend rules), duplicate-phone warning. **AC:** server validation errors map to fields; success toast. *(mock data, API wiring pending)*
-- [x] **[JUNIOR]** Customer detail page shell: balance card, aging mini-chart placeholder, tabs (Ledger, Promises, Messages, Timeline). **AC:** data loads from GET /customers/{id}; tabs routed. *(mock data, API wiring pending)*
+- [x] **[JUNIOR]** Customer list page (TanStack Table, server pagination, debounce search, filters, Bangla numerals toggle) from Stitch. **AC:** matches Stitch; empty state and loading skeleton; works at 360 px. *(real API list/search/filters/pagination wired; mock unchanged)*
+- [x] **[JUNIOR]** Add/Edit customer form (Zod mirrors backend rules), duplicate-phone warning. **AC:** server validation errors map to fields; success toast. *(real API validation and duplicate check wired; mock unchanged)*
+- [x] **[JUNIOR]** Customer detail page shell: balance card, aging mini-chart placeholder, tabs (Ledger, Promises, Messages, Timeline). **AC:** data loads from GET /customers/{id}; tabs routed. *(real API detail, archive, and BR-4.6 delete wired; mock unchanged)*
 
 **Mobile**
 - [ ] **[JUNIOR]** Customer list with search & filter chips, customer detail screen, add/edit form (very simple, Bangla). **AC:** matches Stitch; search works on Bangla and English names.
@@ -208,9 +208,9 @@
 - [ ] **[JUNIOR]** GET /ledger/entries/{id}/receipt.pdf with QuestPDF and Bangla font (Noto Sans Bengali / Hind Siliguri). **AC:** Bangla renders correctly (no broken conjuncts) on a sample receipt.
 
 **Web**
-- [x] **[JUNIOR]** "বাকি দিন" (Give credit) and "জমা নিন" (Receive payment) dialogs from Stitch: big amount input, method picker, due date auto-filled, allocation preview, credit-limit warning. **Depends on:** LEAD endpoints. **AC:** Playwright test — create ৳5,000 credit, receive ৳3,000, balance ৳2,000. *(mock data, API wiring pending)*
-- [x] **[JUNIOR]** Ledger tab with running balance, reversed entries struck through with "Corrected by" link, entry detail drawer. **AC:** matches Stitch. *(mock data, API wiring pending)*
-- [x] **[JUNIOR]** Reverse/Correct dialog with mandatory reason. **AC:** reason required (form blocks empty); success refreshes balance. *(mock data, API wiring pending)*
+- [x] **[JUNIOR]** "বাকি দিন" (Give credit) and "জমা নিন" (Receive payment) dialogs from Stitch: big amount input, method picker, due date auto-filled, allocation preview, credit-limit warning. **Depends on:** LEAD endpoints. **AC:** Playwright test — create ৳5,000 credit, receive ৳3,000, balance ৳2,000. *(real API posts integer paisa to /customers/{id}/credit-sales and /payments; allocation preview still mock-only)*
+- [x] **[JUNIOR]** Ledger tab with running balance, reversed entries struck through with "Corrected by" link, entry detail drawer. **AC:** matches Stitch. *(real API ledger page and entry detail wired; corrected-by document numbers show when the API sends them)*
+- [x] **[JUNIOR]** Reverse/Correct dialog with mandatory reason. **AC:** reason required (form blocks empty); success refreshes balance. *(real API POST /ledger-entries/{id}/reverse; correct is still mock-only)*
 
 **Mobile**
 - [ ] **[JUNIOR]** Give credit / Receive payment screens with large numeric keypad (3 taps from customer detail), optional photo attachment, "send SMS" toggle. **AC:** matches Stitch; widget tests; works offline later (see section 14).

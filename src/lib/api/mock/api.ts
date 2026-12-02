@@ -61,6 +61,7 @@ import {
 } from "@/lib/api/mock/admin";
 import { resetDb, withDb } from "@/lib/api/mock/store";
 import { getAccessToken, issueRefreshToken, issueToken, readToken, setAccessToken } from "@/lib/api/token";
+import { mapLedgerItems, toLedgerWire } from "@/lib/api/dto";
 import type { CustomerQuery, LedgerQuery, LedgerWriteResult } from "@/lib/api/types";
 
 function actorOf(db: AppDatabase): EngineActor {
@@ -412,6 +413,42 @@ export const mockApi: ApiClient = {
         return authResult(db, user.id, tenantId, "Owner");
       });
     },
+    async createBusiness(body) {
+      return withDb((db) => {
+        const token = getAccessToken();
+        if (!token) throw new ApiError(401, "UNAUTHORIZED");
+        let payload: ReturnType<typeof readToken>;
+        try {
+          payload = readToken(token);
+        } catch {
+          throw new ApiError(401, "UNAUTHORIZED");
+        }
+        const user = db.users.find((item) => item.id === payload.sub);
+        if (!user) throw new ApiError(401, "UNAUTHORIZED");
+        if (!body.name.trim()) throw validation({ name: ["REQUIRED"] });
+        const template = db.tenants[0];
+        if (!template) throw new ApiError(500, "INTERNAL_ERROR");
+        const tenantId = uid();
+        db.tenants.push({
+          id: tenantId,
+          name: body.name.trim(),
+          nameBn: body.nameBn?.trim() || body.name.trim(),
+          businessType: body.businessType?.trim() || "দোকান",
+          phoneE164: body.phone ? normalizeBdPhone(body.phone) : user.phoneE164,
+          address: body.address?.trim() || "",
+          logoText: (body.nameBn || body.name).trim().slice(0, 1),
+          status: "Trial",
+          trialEndsOn: addDays(businessToday(), 14),
+          planId: template.planId,
+          planName: template.planName,
+          maxCustomers: template.maxCustomers,
+          settings: { ...template.settings, defaultCreditDays: body.defaultCreditDays ?? template.settings.defaultCreditDays },
+        });
+        db.memberships.push({ id: uid(), tenantId, userId: user.id, role: "Owner", isActive: true, subtitle: "প্রধান অ্যাকাউন্ট" });
+        db.wallets.push({ tenantId, balancePaisa: 5_000, reservedPaisa: 0, thresholdPaisa: 20_000 });
+        return authResult(db, user.id, tenantId, "Owner");
+      });
+    },
     async login(body) {
       return withDb((db) => {
         let phone: string;
@@ -665,7 +702,8 @@ export const mockApi: ApiClient = {
       return withDb((db) => {
         const actor = actorOf(db);
         partyById(db, id, actor.tenantId);
-        return partyLedgerPage(db, id, query);
+        const page = partyLedgerPage(db, id, query);
+        return { ...page, items: mapLedgerItems(page.items.map((entry) => toLedgerWire(entry)), id) };
       });
     },
     async aging(id) {
@@ -837,7 +875,8 @@ export const mockApi: ApiClient = {
       return withDb((db) => {
         const actor = actorOf(db);
         partyById(db, id, actor.tenantId);
-        return db.entries.filter((entry) => entry.partyId === id).sort((a, b) => b.entryDate.localeCompare(a.entryDate) || b.sequenceNo - a.sequenceNo).map((entry) => mapEntry(db, entry));
+        const entries = db.entries.filter((entry) => entry.partyId === id).sort((a, b) => b.entryDate.localeCompare(a.entryDate) || b.sequenceNo - a.sequenceNo).map((entry) => mapEntry(db, entry));
+        return mapLedgerItems(entries.map((entry) => toLedgerWire(entry)), id);
       });
     },
   },

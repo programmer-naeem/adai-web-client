@@ -1,5 +1,35 @@
 import type { ApiClient } from "@/lib/api/client";
-import { apiFetch, postJson } from "@/lib/api/http";
+import {
+  activeMembership,
+  creditSaleBody,
+  customerListQuery,
+  mapAgingFromSummary,
+  mapChecklist,
+  mapCustomer,
+  mapCustomerPage,
+  decimalMoney,
+  ledgerMoney,
+  mapDashboard,
+  mapGroup,
+  mapLedgerItem,
+  mapLedgerPage,
+  mapLedgerWrite,
+  mapMe,
+  mapPublicStatement,
+  mapSession,
+  mapSessionRow,
+  mapStatementLink,
+  mapTenant,
+  mapTrends,
+  paymentBody,
+  toBusinessBody,
+  toCustomerBody,
+  toSettingsBody,
+  toTenantBody,
+} from "@/lib/api/dto";
+import { apiFetch, postJson, refreshSession } from "@/lib/api/http";
+import { setAccessToken } from "@/lib/api/token";
+import { ApiError } from "@/lib/problem";
 import type {
   AdminInvoice,
   AdminPlan,
@@ -9,7 +39,6 @@ import type {
   ChannelRate,
   Holiday,
   AuditLog,
-  AuthResult,
   BulkPreview,
   CashHandover,
   CollectTodayItem,
@@ -17,32 +46,20 @@ import type {
   ContactAttempt,
   Customer,
   DailyCollectionRow,
-  DashboardSummary,
   DuesReportRow,
   ImportPreview,
   LedgerEntry,
   LedgerWriteResult,
-  Me,
   Member,
   MessageTemplate,
-  OtpRequestResponse,
-  OtpVerifyResponse,
   OutboundMessage,
   Page,
-  PartyAging,
-  PartyGroup,
   PendingCollection,
   PromiseDto,
-  PublicStatement,
   ReminderRule,
-  SessionDto,
-  SetupChecklist,
-  StatementLink,
   SubscriptionInfo,
   TemplatePreview,
-  TenantProfile,
   TimelineEvent,
-  TrendPoint,
   Wallet,
   WalletTransaction,
 } from "@/lib/api/types";
@@ -61,45 +78,149 @@ async function listOrPage<T>(path: string): Promise<T[]> {
   return Array.isArray(data) ? data : data.items;
 }
 
+const DEVICE = { deviceName: "Aadai Web", platform: "Web" };
+
+async function establish(body: unknown): Promise<import("@/lib/api/types").AuthResult> {
+  let session = mapSession(body);
+  setAccessToken(session.accessToken);
+  if (!session.user.currentTenantId) {
+    const membership = activeMembership(session);
+    if (membership) {
+      const switched = await postJson<unknown>("/auth/switch-tenant", { tenantId: membership.tenantId });
+      session = mapSession(switched);
+      setAccessToken(session.accessToken);
+    }
+  }
+  return session;
+}
+
+async function createBusinessAndSwitch(body: Parameters<ApiClient["auth"]["createBusiness"]>[0], phone?: string) {
+  const created = await postJson<{ id: string }>("/tenants", toBusinessBody({ ...body, phone: body.phone || phone }));
+  const switched = await postJson<unknown>("/auth/switch-tenant", { tenantId: created.id });
+  const session = mapSession(switched);
+  setAccessToken(session.accessToken);
+  return session;
+}
+
+let dashboardFlight: Promise<unknown> | null = null;
+
+function loadDashboard(): Promise<unknown> {
+  if (!dashboardFlight) {
+    dashboardFlight = apiFetch<unknown>("/dashboard/summary").finally(() => {
+      dashboardFlight = null;
+    });
+  }
+  return dashboardFlight;
+}
+
+function authFailure(error: unknown, code: string): never {
+  if (error instanceof ApiError && (error.status === 401 || error.status === 409)) {
+    throw new ApiError(error.status, code, { title: error.message, rule: error.rule, errors: error.errors });
+  }
+  throw error;
+}
+
 /** Real HTTP client. Same interface as the mock; swap with NEXT_PUBLIC_API_MODE=real. */
 export const realApi: ApiClient = {
   auth: {
-    requestOtp: (body) => postJson<OtpRequestResponse>("/auth/otp/request", body),
-    verifyOtp: (body) => postJson<OtpVerifyResponse>("/auth/otp/verify", body),
-    signup: (body) => postJson<AuthResult>("/auth/signup", body),
-    login: (body) => postJson<AuthResult>("/auth/login", body),
-    refresh: (body) => postJson<AuthResult>("/auth/refresh", body),
-    logout: () => postJson<void>("/auth/logout", {}),
-    resetPassword: (body) => postJson<void>("/auth/password/reset", body),
-    changePassword: (body) => postJson<void>("/auth/password/change", body),
-    switchTenant: (body) => postJson<AuthResult>("/auth/switch-tenant", body),
-    me: () => apiFetch<Me>("/me"),
-    updateMe: (body) => apiFetch<Me>("/me", { method: "PATCH", body: JSON.stringify(body) }),
-    sessions: () => apiFetch<SessionDto[]>("/me/sessions"),
+    requestOtp: async (body) => {
+      const sent = await postJson<{ expiresAtUtc?: string; resendAfterSeconds?: number }>("/auth/otp/request", body);
+      const expires = sent.expiresAtUtc ? Math.max(0, Math.round((Date.parse(sent.expiresAtUtc) - Date.now()) / 1000)) : 300;
+      return { expiresInSeconds: expires, retryAfterSeconds: sent.resendAfterSeconds ?? 60 };
+    },
+    verifyOtp: async (body) => {
+      try {
+        const verified = await postJson<{ ticket?: string | null; session?: unknown }>("/auth/otp/verify", { ...body, ...DEVICE });
+        if (verified.session) return { auth: await establish(verified.session) };
+        return { ticket: verified.ticket ?? undefined };
+      } catch (error) {
+        authFailure(error, "OTP_INVALID");
+      }
+    },
+    signup: async (body) => {
+      try {
+        const raw = await postJson<unknown>("/auth/signup", { ticket: body.ticket, fullName: body.fullName, password: body.password || undefined, ...DEVICE });
+        const session = await establish(raw);
+        if (!body.businessName?.trim()) return session;
+        return createBusinessAndSwitch({
+          name: body.businessName,
+          nameBn: body.businessNameBn,
+          businessType: body.businessType,
+          address: body.address,
+          defaultCreditDays: body.defaultCreditDays,
+          language: body.language,
+          phone: session.user.phoneE164,
+        });
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 409) authFailure(error, "CONFLICT");
+        throw error;
+      }
+    },
+    createBusiness: async (body) => createBusinessAndSwitch(body),
+    login: async (body) => {
+      try {
+        return await establish(await postJson<unknown>("/auth/login", { ...body, ...DEVICE }));
+      } catch (error) {
+        authFailure(error, "BAD_CREDENTIALS");
+      }
+    },
+    refresh: async () => {
+      const session = await refreshSession();
+      if (!session) throw new ApiError(401, "UNAUTHORIZED");
+      return session;
+    },
+    logout: async () => {
+      try {
+        await postJson<void>("/auth/logout", {});
+      } catch {
+        /* the cookie clear still ends the browser session */
+      }
+      await fetch("/api/auth/logout", { method: "POST" });
+      setAccessToken(null);
+    },
+    resetPassword: (body) => postJson<void>("/auth/password/reset", { ticket: body.ticket, newPassword: body.newPassword }),
+    changePassword: (body) => postJson<void>("/auth/password/change", { currentPassword: body.current, newPassword: body.newPassword }),
+    switchTenant: async (body) => establish(await postJson<unknown>("/auth/switch-tenant", body)),
+    me: async () => mapMe(await apiFetch<unknown>("/me")),
+    updateMe: async (body) => {
+      await apiFetch("/me", { method: "PATCH", body: JSON.stringify(body) });
+      return mapMe(await apiFetch<unknown>("/me"));
+    },
+    sessions: async () => (await apiFetch<unknown[]>("/me/sessions")).map(mapSessionRow),
     revokeSession: (id) => apiFetch<void>(`/me/sessions/${id}`, { method: "DELETE" }),
   },
   customers: {
-    list: (query) =>
-      apiFetch<Page<Customer>>(
-        `/customers${q({ search: query?.search, status: query?.filter, groupId: query?.groupId, area: query?.area, collectorId: query?.collectorId, sort: query?.sort, direction: query?.direction, page: query?.page, pageSize: query?.pageSize, includeArchived: query?.includeArchived })}`,
-      ),
-    get: (id) => apiFetch<Customer>(`/customers/${id}`),
-    create: (body) => postJson<Customer>("/customers", body),
-    update: (id, body, rowVersion) => apiFetch<Customer>(`/customers/${id}`, { method: "PUT", body: JSON.stringify(body), headers: { "If-Match": rowVersion } }),
+    list: async (query) => mapCustomerPage(await apiFetch(`/customers${q(customerListQuery(query))}`)),
+    get: async (id) => mapCustomer(await apiFetch(`/customers/${id}`)),
+    create: async (body) => mapCustomer(await postJson("/customers", toCustomerBody(body, "create"))),
+    update: async (id, body, rowVersion) =>
+      mapCustomer(await apiFetch(`/customers/${id}`, { method: "PUT", body: JSON.stringify(toCustomerBody(body, "update")), headers: { "If-Match": rowVersion } })),
     remove: (id) => apiFetch<void>(`/customers/${id}`, { method: "DELETE" }),
-    archive: (id) => postJson<Customer>(`/customers/${id}/archive`, {}),
-    checkDuplicate: (phone) => apiFetch<{ duplicate: boolean; customerId?: string }>(`/customers/check-duplicate${q({ phone })}`),
-    groups: () => apiFetch<PartyGroup[]>("/party-groups"),
-    ledger: (id, query) =>
-      apiFetch<Page<LedgerEntry>>(
-        `/customers/${id}/ledger${q({ page: query?.page, pageSize: query?.pageSize, from: query?.from, to: query?.to })}`,
+    archive: async (id) => mapCustomer(await postJson(`/customers/${id}/archive`, {})),
+    checkDuplicate: async (phone) => {
+      const found = await apiFetch<{ duplicate?: boolean; customerId?: string | null }>(`/customers/check-duplicate${q({ phone })}`);
+      return { duplicate: Boolean(found.duplicate), customerId: found.customerId ?? undefined };
+    },
+    groups: async () => (await apiFetch<unknown[]>("/party-groups")).map(mapGroup),
+    ledger: async (id, query) =>
+      mapLedgerPage(
+        await apiFetch(`/customers/${id}/ledger${q({ page: query?.page, pageSize: query?.pageSize, from: query?.from, to: query?.to })}`),
+        id,
       ),
-    aging: (id) => apiFetch<PartyAging>(`/customers/${id}/aging`),
+    aging: async () => {
+      throw new ApiError(404, "NOT_FOUND");
+    },
     messages: (id) => listOrPage<OutboundMessage>(`/customers/${id}/messages`),
     timeline: (id) => listOrPage<TimelineEvent>(`/customers/${id}/timeline`),
-    setConsent: (id, channel, status) => apiFetch<Customer>(`/customers/${id}/consent`, { method: "PUT", body: JSON.stringify({ channel, status }) }),
-    assignCollector: (id, collectorId) => apiFetch<Customer>(`/customers/${id}/collector`, { method: "PUT", body: JSON.stringify({ collectorId }) }),
-    createStatementLink: (id) => postJson<StatementLink>(`/customers/${id}/statement-links`, {}),
+    setConsent: async (id, channel, status) =>
+      mapCustomer(
+        await apiFetch(`/customers/${id}/consent`, {
+          method: "PUT",
+          body: JSON.stringify({ channel: channel === "WhatsApp" ? "whatsapp" : "sms", status: status === "OptedIn" ? "optedIn" : "optedOut", source: "tenant" }),
+        }),
+      ),
+    assignCollector: async (id, collectorId) => mapCustomer(await apiFetch(`/customers/${id}/collector`, { method: "PUT", body: JSON.stringify({ collectorId }) })),
+    createStatementLink: async (id) => mapStatementLink(await postJson(`/customers/${id}/statement-link`, {})),
   },
   suppliers: {
     list: (query) => apiFetch<Page<Customer>>(`/suppliers${q({ search: query?.search, page: query?.page, pageSize: query?.pageSize })}`),
@@ -110,22 +231,35 @@ export const realApi: ApiClient = {
     ledger: (id) => listOrPage<LedgerEntry>(`/suppliers/${id}/ledger`),
   },
   ledger: {
-    creditSale: (body, key) => postJson<LedgerWriteResult>("/ledger/credit-sales", body, key),
+    creditSale: async (body, key) => mapLedgerWrite(await postJson(`/customers/${body.customerId}/credit-sales`, creditSaleBody(body.amount, body.note, body.dueDate, body.entryDate), key)),
     creditPurchase: (body, key) => postJson<LedgerWriteResult>("/ledger/credit-purchases", body, key),
     adjustment: (body, key) => postJson<LedgerWriteResult>("/ledger/adjustments", body, key),
     list: (query) => apiFetch<Page<LedgerEntry>>(`/ledger/entries${q({ from: query?.from, to: query?.to, type: query?.type, page: query?.page, pageSize: query?.pageSize })}`),
-    get: (id) => apiFetch<LedgerEntry>(`/ledger/entries/${id}`),
+    get: async (id) => mapLedgerItem(await apiFetch(`/ledger-entries/${id}`)),
     patchNote: (id, note) => apiFetch<LedgerEntry>(`/ledger/entries/${id}`, { method: "PATCH", body: JSON.stringify({ note }) }),
-    reverse: (id, body, key) => postJson<LedgerWriteResult>(`/ledger/entries/${id}/reverse`, body, key),
+    reverse: async (id, body, key) => mapLedgerWrite(await postJson(`/ledger-entries/${id}/reverse`, { reason: body.reason }, key)),
     correct: (id, body, key) => postJson<LedgerWriteResult>(`/ledger/entries/${id}/correct`, body, key),
   },
   payments: {
-    receive: (body, key) => postJson<LedgerWriteResult>("/ledger/payments-received", body, key),
+    receive: async (body, key) => mapLedgerWrite(await postJson(`/customers/${body.customerId}/payments`, paymentBody(body.amount, body.method, body.note, body.entryDate), key)),
     make: (body, key) => postJson<LedgerWriteResult>("/ledger/payments-made", body, key),
-    allocationPreview: (customerId, amount) => apiFetch<LedgerWriteResult["allocations"]>(`/ledger/allocation-preview${q({ customerId, amount })}`),
+    allocationPreview: async () => [],
   },
   collections: {
-    today: () => apiFetch<CollectTodayItem[]>("/collections/today"),
+    today: async () => {
+      const wire = (await loadDashboard()) as { topDebtors?: { customerId?: string; name?: string; balance?: string | number }[] };
+      return (wire.topDebtors ?? []).map((row) => ({
+        customerId: row.customerId ?? "",
+        name: row.name ?? "",
+        area: "",
+        phoneE164: "",
+        balance: ledgerMoney(row.balance),
+        overdue: "0.00",
+        dpd: null,
+        reason: "overdue" as const,
+        priority: 0,
+      }));
+    },
     overdue: (bucket) => apiFetch<CollectTodayItem[]>(`/collections/overdue${q({ bucket })}`),
     promises: (status) => listOrPage<PromiseDto>(`/promises${q({ status })}`),
     createPromise: (body) => postJson<PromiseDto>("/promises", body),
@@ -157,20 +291,30 @@ export const realApi: ApiClient = {
     setThreshold: (amount) => apiFetch<Wallet>("/wallet/threshold", { method: "PUT", body: JSON.stringify({ amount }) }),
   },
   reports: {
-    summary: () => apiFetch<DashboardSummary>("/dashboard/summary"),
-    aging: () => apiFetch<PartyAging>("/dashboard/aging"),
-    trends: () => apiFetch<TrendPoint[]>("/dashboard/trends"),
+    summary: async () => {
+      const [wire, tenant] = await Promise.all([loadDashboard(), apiFetch<unknown>("/tenant").catch(() => null)]);
+      const profile = tenant ? mapTenant(tenant) : null;
+      return mapDashboard(wire, {
+        businessName: profile?.nameBn || profile?.name || "",
+        walletBalance: tenant ? decimalMoney((tenant as { walletBalance?: unknown }).walletBalance) : "0.00",
+      });
+    },
+    aging: async () => mapAgingFromSummary(await loadDashboard()),
+    trends: async () => mapTrends(await loadDashboard()),
     dues: (query) => listOrPage<DuesReportRow>(`/reports/dues-by-customer${q({ from: query?.from, to: query?.to, collectorId: query?.collectorId })}`),
     collections: (query) => listOrPage<DailyCollectionRow>(`/reports/collections${q({ from: query?.from, to: query?.to })}`),
     collectors: (query) => listOrPage<CollectorReportRow>(`/reports/collections${q({ groupBy: "collector", from: query?.from, to: query?.to })}`),
     exportCsv: (report) => apiFetch<string>(`/reports/${report}/export${q({ format: "csv" })}`),
   },
   settings: {
-    tenant: () => apiFetch<TenantProfile>("/tenant"),
-    updateTenant: (body) => apiFetch<TenantProfile>("/tenant", { method: "PUT", body: JSON.stringify(body) }),
-    updateSettings: (body) => apiFetch<TenantProfile>("/tenant/settings", { method: "PUT", body: JSON.stringify(body) }),
-    periodLock: (date) => postJson<TenantProfile>("/tenant/period-lock", { date }),
-    checklist: () => apiFetch<SetupChecklist>("/tenant/setup-checklist"),
+    tenant: async () => mapTenant(await apiFetch("/tenant")),
+    updateTenant: async (body) => mapTenant(await apiFetch("/tenant", { method: "PUT", body: JSON.stringify(toTenantBody(body)) })),
+    updateSettings: async (body) => {
+      const current = await realApi.settings.tenant();
+      return mapTenant(await apiFetch("/tenant/settings", { method: "PUT", body: JSON.stringify(toSettingsBody({ ...current.settings, ...body })) }));
+    },
+    periodLock: async (date) => mapTenant(await postJson("/tenant/period-lock", { lockedUntilDate: date })),
+    checklist: async () => mapChecklist(await apiFetch("/tenant/setup-checklist")),
     subscription: () => apiFetch<SubscriptionInfo>("/subscription"),
     recordManualPayment: () => postJson<SubscriptionInfo>("/subscription/manual-payment", {}),
     resetDemo: () => Promise.reject(new Error("RESET_DEMO_MOCK_ONLY")),
@@ -185,7 +329,7 @@ export const realApi: ApiClient = {
     remove: (id) => apiFetch<void>(`/members/${id}`, { method: "DELETE" }),
   },
   statements: {
-    publicGet: (token) => apiFetch<PublicStatement>(`/public/statements/${token}`),
+    publicGet: async (token) => mapPublicStatement(await apiFetch(`/public/statements/${token}`)),
     optOut: (token) => postJson<void>(`/public/statements/${token}/opt-out`, {}),
   },
   notifications: {

@@ -103,7 +103,8 @@
     "newPassword": "New password",
     "reset": "Change password",
     "haveAccount": "Already have an account?",
-    "devCode": "Demo code: {code}"
+    "devCode": "Demo code: {code}",
+    "shopNeeded": "Create your shop to open the ledger"
   },
   "dashboard": {
     "title": "Dashboard",
@@ -160,6 +161,9 @@
     "edit": "Edit customer",
     "saved": "Customer saved",
     "deleted": "Customer removed",
+    "archive": "Archive",
+    "archived": "Customer archived",
+    "noGroup": "No group",
     "duplicate": "A customer with this number already exists"
   },
   "suppliers": {
@@ -378,6 +382,14 @@
     "saved": "Saved",
     "creditDays": "Default credit days",
     "approval": "Collector payments need approval",
+    "checklist": "Setup checklist",
+    "checkCustomers": "Add a customer",
+    "checkOpening": "Record an opening balance",
+    "checkReminders": "Review reminder rules",
+    "checkTest": "Send a test message",
+    "checkStaff": "Invite a staff member",
+    "checkDone": "Done",
+    "checkTodo": "Not yet",
     "sendStart": "Send from",
     "sendEnd": "Send until",
     "switchBusiness": "Switch shop"
@@ -506,6 +518,11 @@
     "BR_8_13": "Only a failed message can be retried",
     "VARIANCE_NOTE_REQUIRED": "A difference needs a note",
     "WINDOW_ORDER": "End time must be after the start time",
+    "CONFLICT": "This number already has an account",
+    "RATE_LIMITED": "Too many attempts. Please wait.",
+    "VALIDATION_ERROR": "Check the highlighted fields",
+    "TENANT_REQUIRED": "Choose a shop first",
+    "BUSINESS_RULE_VIOLATION": "That breaks a ledger rule",
     "UNKNOWN": "Something went wrong"
   },
   "tabs": {
