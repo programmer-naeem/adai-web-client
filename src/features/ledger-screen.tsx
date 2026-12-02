@@ -84,6 +84,8 @@ function LedgerView({ party, kind, tab }: { party: Customer; kind: "customer" | 
           <a className="inline-flex min-h-12 items-center rounded-xl border border-line px-4 font-semibold" href={telHref(party.phoneE164)}>{t("call")}</a>
           {kind === "customer" ? <a className="inline-flex min-h-12 items-center rounded-xl border border-line px-4 font-semibold" href={whatsAppHref(party.phoneE164)}>{t("whatsapp")}</a> : null}
           {kind === "customer" ? <ShareButton id={party.id} /> : null}
+          {kind === "customer" && can(user?.role, "customers.delete") ? <ArchiveButton id={party.id} /> : null}
+          {kind === "customer" && can(user?.role, "customers.delete") ? <DeleteButton id={party.id} /> : null}
           <Button variant="ghost" onClick={() => window.print()}>{t("pdf")}</Button>
         </div>
       </section>
@@ -133,6 +135,43 @@ function LedgerView({ party, kind, tab }: { party: Customer; kind: "customer" | 
       ) : null}
       <EntryDialog open={entryOpen} mode={mode} party={party} kind={kind} onClose={() => setEntryOpen(false)} />
     </div>
+  );
+}
+
+function ArchiveButton({ id }: { id: string }) {
+  const t = useTranslations("customers");
+  const errors = useTranslations("errors");
+  const toast = useToast();
+  const client = useQueryClient();
+  return (
+    <Button variant="outline" onClick={async () => {
+      try {
+        await getApi().customers.archive(id);
+        await client.invalidateQueries();
+        toast(t("archived"));
+      } catch (error) {
+        toast(errors(errorCode(error) as "UNKNOWN"), "danger");
+      }
+    }}>{t("archive")}</Button>
+  );
+}
+
+function DeleteButton({ id }: { id: string }) {
+  const t = useTranslations("customers");
+  const common = useTranslations("common");
+  const errors = useTranslations("errors");
+  const toast = useToast();
+  const router = useRouter();
+  return (
+    <Button variant="danger" data-testid="customer-delete" onClick={async () => {
+      try {
+        await getApi().customers.remove(id);
+        toast(t("deleted"));
+        router.replace("/customers");
+      } catch (error) {
+        toast(errors(errorCode(error) as "UNKNOWN"), "danger");
+      }
+    }}>{common("delete")}</Button>
   );
 }
 

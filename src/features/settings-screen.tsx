@@ -26,6 +26,11 @@ export function SettingsScreen() {
   const toast = useToast();
   const client = useQueryClient();
   const tenant = useQuery({ queryKey: ["tenant"], queryFn: () => getApi().settings.tenant() });
+  const checklist = useQuery({
+    queryKey: ["setup-checklist"],
+    queryFn: () => getApi().settings.checklist(),
+    enabled: can(user?.role, "staff.manage"),
+  });
   const staff = useQuery({ queryKey: ["staff"], queryFn: () => getApi().staff.list(), enabled: can(user?.role, "staff.manage") || can(user?.role, "dashboard.view") });
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -60,6 +65,25 @@ export function SettingsScreen() {
           ))}
         </div>
       </section>
+      {checklist.data ? (
+        <section className="rounded-2xl border border-line bg-white p-4">
+          <h2 className="font-semibold">{t("checklist")}</h2>
+          <ul className="mt-3 flex flex-col gap-2 text-sm">
+            {([
+              ["customersAdded", "checkCustomers"],
+              ["openingBalances", "checkOpening"],
+              ["reminderRulesReviewed", "checkReminders"],
+              ["testMessageSent", "checkTest"],
+              ["staffInvited", "checkStaff"],
+            ] as const).map(([key, label]) => (
+              <li key={key} className="flex items-center justify-between gap-3">
+                <span>{t(label)}</span>
+                <span className={checklist.data?.[key] ? "font-semibold text-primary" : "text-muted"}>{checklist.data?.[key] ? t("checkDone") : t("checkTodo")}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {can(user?.role, "settings.manage") && ready ? (
         <section className="rounded-2xl border border-line bg-white p-4">
           <h2 className="font-semibold">{t("business")}</h2>

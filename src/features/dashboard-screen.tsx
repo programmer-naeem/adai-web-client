@@ -17,6 +17,7 @@ export function DashboardScreen() {
   const t = useTranslations("dashboard");
   const buckets = useTranslations("buckets");
   const common = useTranslations("common");
+  const errors = useTranslations("errors");
   const planText = useTranslations("plan");
   const locale = useLocale() === "en" ? "en" : "bn";
   const summary = useQuery({ queryKey: ["summary"], queryFn: () => getApi().reports.summary() });
@@ -25,6 +26,7 @@ export function DashboardScreen() {
   const today = useQuery({ queryKey: ["collect-today"], queryFn: () => getApi().collections.today() });
   const plan = useQuery({ queryKey: ["subscription"], queryFn: () => getApi().settings.subscription() });
 
+  if (summary.isError || aging.isError || trends.isError) return <p className="text-muted">{errors("UNKNOWN")}</p>;
   if (!summary.data || !aging.data || !trends.data) return <p className="text-muted">{common("loading")}</p>;
 
   const chart = trends.data.map((point) => ({

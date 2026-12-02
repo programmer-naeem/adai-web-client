@@ -17,6 +17,7 @@ import {
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
+import { CreateBusinessScreen } from "@/features/auth-screen";
 import { Money } from "@/components/money";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { getApi } from "@/lib/api";
@@ -63,6 +64,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [ready, user, router]);
 
   if (!ready || !user) return <p className="p-8 text-muted">{common("loading")}</p>;
+  if (!user.currentTenantId) return <CreateBusinessScreen />;
 
   const items = NAV.filter((item) => {
     if (item.permission === "reports.own") return can(user.role, "reports.view") || can(user.role, "reports.own");

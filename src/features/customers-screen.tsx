@@ -248,7 +248,10 @@ function PartyDialog({ kind, open, customer, onClose }: { kind: "customer" | "su
   const [creditDays, setCreditDays] = useState(String(customer?.creditDays ?? 7));
   const [opening, setOpening] = useState("");
   const [notes, setNotes] = useState(customer?.notes ?? "");
+  const [groupId, setGroupId] = useState(customer?.groupId ?? "");
+  const [duplicate, setDuplicate] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const groups = useQuery({ queryKey: ["party-groups"], queryFn: () => getApi().customers.groups(), enabled: open && kind === "customer" });
 
   const save = useMutation({
     mutationFn: async () => {
@@ -261,9 +264,11 @@ function PartyDialog({ kind, open, customer, onClose }: { kind: "customer" | "su
       }
       const body: CustomerInput = {
         name,
+        nameEn: customer?.nameEn,
         phone,
         area,
         address,
+        groupId: groupId || undefined,
         creditDays: Number(creditDays) || 7,
         notes,
         openingBalance: opening ? paisaToMoneyString(parseMoneyToPaisa(opening)) : undefined,
@@ -294,8 +299,26 @@ function PartyDialog({ kind, open, customer, onClose }: { kind: "customer" | "su
     <Dialog open={open} title={customer ? t("edit") : t("add")} onClose={onClose}>
       <form className="flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); save.mutate(); }}>
         <Field label={common("name")} error={fieldErrors.name ?? fieldErrors.form}><TextInput data-testid="party-name" value={name} onChange={(event) => setName(event.target.value)} /></Field>
-        <Field label={common("phone")} error={fieldErrors.phone}><TextInput data-testid="party-phone" value={phone} onChange={(event) => setPhone(event.target.value)} /></Field>
+        <Field label={common("phone")} error={fieldErrors.phone || duplicate}>
+          <TextInput data-testid="party-phone" value={phone} onChange={(event) => { setPhone(event.target.value); setDuplicate(""); }} onBlur={async () => {
+            if (kind !== "customer" || phone.trim().length < 10) return;
+            try {
+              const found = await getApi().customers.checkDuplicate(phone);
+              if (found.duplicate && found.customerId !== customer?.id) setDuplicate(t("duplicate"));
+            } catch {
+              setDuplicate("");
+            }
+          }} />
+        </Field>
         <Field label={kind === "customer" ? t("area") : common("name")}><TextInput value={area} onChange={(event) => setArea(event.target.value)} /></Field>
+        {kind === "customer" ? (
+          <Field label={t("group")}>
+            <select className="h-12 rounded-xl border border-line px-3" value={groupId} onChange={(event) => setGroupId(event.target.value)}>
+              <option value="">{t("noGroup")}</option>
+              {(groups.data ?? []).map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
+            </select>
+          </Field>
+        ) : null}
         <Field label={kind === "customer" ? t("address") : common("note")}><TextInput value={address} onChange={(event) => setAddress(event.target.value)} /></Field>
         <Field label={kind === "customer" ? t("creditDays") : common("date")}><TextInput value={creditDays} onChange={(event) => setCreditDays(event.target.value)} inputMode="numeric" /></Field>
         {!customer ? <Field label={kind === "customer" ? t("opening") : common("amount")}><TextInput data-testid="party-opening" value={opening} onChange={(event) => setOpening(event.target.value)} inputMode="decimal" /></Field> : null}

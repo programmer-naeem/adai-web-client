@@ -59,6 +59,7 @@ import type {
   SessionDto,
   SetupChecklist,
   SignupRequest,
+  Language,
   StatementLink,
   SubscriptionInfo,
   SubscriptionStatus,
@@ -77,6 +78,16 @@ export interface AuthApi {
   requestOtp(body: OtpRequest): Promise<OtpRequestResponse>;
   verifyOtp(body: OtpVerifyRequest): Promise<OtpVerifyResponse>;
   signup(body: SignupRequest): Promise<AuthResult>;
+  /** Creates a business for the signed-in user, then switches into it. */
+  createBusiness(body: {
+    name: string;
+    nameBn?: string;
+    businessType?: string;
+    phone?: string;
+    address?: string;
+    defaultCreditDays?: number;
+    language?: Language;
+  }): Promise<AuthResult>;
   login(body: LoginRequest): Promise<AuthResult>;
   refresh(body: { refreshToken: string }): Promise<AuthResult>;
   logout(): Promise<void>;

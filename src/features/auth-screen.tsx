@@ -224,6 +224,45 @@ export function ForgotScreen() {
   );
 }
 
+export function CreateBusinessScreen() {
+  const t = useTranslations("auth");
+  const errors = useTranslations("errors");
+  const common = useTranslations("common");
+  const { signIn } = useAuth();
+  const router = useRouter();
+  const [name, setName] = useState("");
+  const [kind, setKind] = useState("");
+  const [address, setAddress] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <AuthFrame>
+      <h1 className="text-3xl font-bold">{t("signupTitle")}</h1>
+      <p className="mt-1 text-muted">{t("shopNeeded")}</p>
+      {error ? <p className="mt-2 text-danger">{error}</p> : null}
+      <form className="mt-6 flex flex-col gap-4" onSubmit={async (event) => {
+        event.preventDefault();
+        setBusy(true);
+        setError("");
+        try {
+          const result = await getApi().auth.createBusiness({ name, businessType: kind, address, language: "bn" });
+          await signIn(result);
+          router.replace("/dashboard");
+        } catch (err) {
+          setError(errors(errorCode(err) as "UNKNOWN"));
+        } finally {
+          setBusy(false);
+        }
+      }}>
+        <Field label={t("businessName")}><TextInput data-testid="create-business" value={name} onChange={(event) => setName(event.target.value)} /></Field>
+        <Field label={t("businessType")}><TextInput value={kind} onChange={(event) => setKind(event.target.value)} /></Field>
+        <Field label={t("address")}><TextInput value={address} onChange={(event) => setAddress(event.target.value)} /></Field>
+        <Button type="submit" disabled={busy}>{common("save")}</Button>
+      </form>
+    </AuthFrame>
+  );
+}
+
 function AuthFrame({ children }: { children: React.ReactNode }) {
   const locale = useLocale();
   const common = useTranslations("common");
