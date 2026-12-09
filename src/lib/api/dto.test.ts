@@ -291,3 +291,12 @@ describe("collections wire (backend docs/api/collections.md)", () => {
     expect(aging.buckets[3]).toEqual({ key: "b90", labelKey: "b90", amount: "25.50", customers: 1 });
   });
 });
+
+describe("ledger entry types from the API", () => {
+  it("accepts the API's camelCase codes, including supplier rows", () => {
+    expect(mapLedgerItem({ id: "e1", type: "paymentReceived", amount: 100, runningBalance: 0 }).entryType).toBe("PaymentReceived");
+    expect(mapLedgerItem({ id: "e2", type: "creditPurchase", amount: 100, runningBalance: -100 })).toMatchObject({ entryType: "CreditPurchase", direction: "Cr", balanceAfter: "-1.00" });
+    expect(mapLedgerItem({ id: "e3", type: "paymentMade", method: "bank", amount: 100, runningBalance: 0 })).toMatchObject({ entryType: "PaymentMade", direction: "Dr" });
+    expect(mapLedgerItem({ id: "e4", type: "reversal", amount: 100, runningBalance: 0 }).entryType).toBe("Reversal");
+  });
+});

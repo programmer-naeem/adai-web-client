@@ -48,7 +48,6 @@ import type {
   BulkPreview,
   CashHandover,
   CollectorReportRow,
-  Customer,
   DailyCollectionRow,
   DuesReportRow,
   ImportPreview,
@@ -237,16 +236,18 @@ export const realApi: ApiClient = {
     createStatementLink: async (id) => mapStatementLink(await postJson(`/customers/${id}/statement-link`, {})),
   },
   suppliers: {
-    list: (query) => apiFetch<Page<Customer>>(`/suppliers${q({ search: query?.search, page: query?.page, pageSize: query?.pageSize })}`),
-    get: (id) => apiFetch<Customer>(`/suppliers/${id}`),
-    create: (body) => postJson<Customer>("/suppliers", body),
-    update: (id, body, rowVersion) => apiFetch<Customer>(`/suppliers/${id}`, { method: "PUT", body: JSON.stringify(body), headers: { "If-Match": rowVersion } }),
+    list: async (query) => mapCustomerPage(await apiFetch(`/suppliers${q({ search: query?.search, page: query?.page, pageSize: query?.pageSize })}`)),
+    get: async (id) => mapCustomer(await apiFetch(`/suppliers/${id}`)),
+    create: async (body) => mapCustomer(await postJson("/suppliers", { ...toCustomerBody(body, "create"), collectorId: undefined })),
+    update: async (id, body, rowVersion) =>
+      mapCustomer(await apiFetch(`/suppliers/${id}`, { method: "PUT", body: JSON.stringify(toCustomerBody(body, "update")), headers: { "If-Match": rowVersion } })),
     remove: (id) => apiFetch<void>(`/suppliers/${id}`, { method: "DELETE" }),
-    ledger: (id) => listOrPage<LedgerEntry>(`/suppliers/${id}/ledger`),
+    ledger: async (id) => mapLedgerPage(await apiFetch(`/suppliers/${id}/ledger${q({ page: 1, pageSize: 100 })}`), id).items,
   },
   ledger: {
     creditSale: async (body, key) => mapLedgerWrite(await postJson(`/customers/${body.customerId}/credit-sales`, creditSaleBody(body.amount, body.note, body.dueDate, body.entryDate), key)),
-    creditPurchase: (body, key) => postJson<LedgerWriteResult>("/ledger/credit-purchases", body, key),
+    creditPurchase: async (body, key) =>
+      mapLedgerWrite(await postJson(`/suppliers/${body.supplierId}/credit-purchases`, creditSaleBody(body.amount, body.note, body.dueDate, body.entryDate), key)),
     adjustment: (body, key) => postJson<LedgerWriteResult>("/ledger/adjustments", body, key),
     list: (query) => apiFetch<Page<LedgerEntry>>(`/ledger/entries${q({ from: query?.from, to: query?.to, type: query?.type, page: query?.page, pageSize: query?.pageSize })}`),
     get: async (id) => mapLedgerItem(await apiFetch(`/ledger-entries/${id}`)),
@@ -256,7 +257,8 @@ export const realApi: ApiClient = {
   },
   payments: {
     receive: async (body, key) => mapLedgerWrite(await postJson(`/customers/${body.customerId}/payments`, paymentBody(body.amount, body.method, body.note, body.entryDate), key)),
-    make: (body, key) => postJson<LedgerWriteResult>("/ledger/payments-made", body, key),
+    make: async (body, key) =>
+      mapLedgerWrite(await postJson(`/suppliers/${body.supplierId}/payments`, paymentBody(body.amount, body.method, body.note, body.entryDate), key)),
     allocationPreview: async () => [],
   },
   collections: {

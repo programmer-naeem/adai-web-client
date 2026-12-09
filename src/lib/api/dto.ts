@@ -443,12 +443,14 @@ export function fromWireMethod(method: unknown): PaymentMethod | undefined {
 }
 
 function directionForCustomer(type: EntryType): Direction {
-  if (type === "OpeningBalance" || type === "CreditSale" || type === "Refund") return "Dr";
+  if (type === "OpeningBalance" || type === "CreditSale" || type === "Refund" || type === "PaymentMade" || type === "PurchaseReturn") return "Dr";
   return "Cr";
 }
 
+/** The API sends camelCase codes (`paymentReceived`); the client uses PascalCase. */
 function asEntryType(value: unknown): EntryType {
-  return ENTRY_TYPES.has(value as EntryType) ? (value as EntryType) : "CreditSale";
+  const text = typeof value === "string" && value ? value.charAt(0).toUpperCase() + value.slice(1) : "";
+  return ENTRY_TYPES.has(text as EntryType) ? (text as EntryType) : "CreditSale";
 }
 
 export function mapLedgerItem(body: unknown, partyId = ""): LedgerEntry {
