@@ -3,12 +3,18 @@ import {
   activeMembership,
   creditSaleBody,
   customerListQuery,
+  mapAging,
   mapAgingFromSummary,
+  mapCollectList,
+  mapContactAttempt,
+  mapPromise,
+  toContactBody,
+  toPromiseBody,
+  toWirePtpStatus,
   mapChecklist,
   mapCustomer,
   mapCustomerPage,
   decimalMoney,
-  ledgerMoney,
   mapDashboard,
   mapGroup,
   mapLedgerItem,
@@ -41,9 +47,7 @@ import type {
   AuditLog,
   BulkPreview,
   CashHandover,
-  CollectTodayItem,
   CollectorReportRow,
-  ContactAttempt,
   Customer,
   DailyCollectionRow,
   DuesReportRow,
@@ -55,7 +59,6 @@ import type {
   OutboundMessage,
   Page,
   PendingCollection,
-  PromiseDto,
   ReminderRule,
   SubscriptionInfo,
   TemplatePreview,
@@ -207,11 +210,22 @@ export const realApi: ApiClient = {
         await apiFetch(`/customers/${id}/ledger${q({ page: query?.page, pageSize: query?.pageSize, from: query?.from, to: query?.to })}`),
         id,
       ),
-    aging: async () => {
-      throw new ApiError(404, "NOT_FOUND");
-    },
+    aging: async (id) => mapAging(await apiFetch(`/customers/${id}/aging`)),
     messages: (id) => listOrPage<OutboundMessage>(`/customers/${id}/messages`),
-    timeline: (id) => listOrPage<TimelineEvent>(`/customers/${id}/timeline`),
+    // The API has no timeline route yet. Compose it from the ledger, promises, and contact attempts.
+    timeline: async (id) => {
+      const [ledger, promises, contacts] = await Promise.all([
+        apiFetch(`/customers/${id}/ledger${q({ page: 1, pageSize: 50 })}`).then((page) => mapLedgerPage(page, id).items),
+        apiFetch<unknown[]>(`/promises${q({ customerId: id })}`).then((rows) => rows.map(mapPromise)),
+        apiFetch<unknown[]>(`/customers/${id}/contact-attempts`).then((rows) => rows.map(mapContactAttempt)),
+      ]);
+      const events: TimelineEvent[] = [
+        ...ledger.map((entry) => ({ id: entry.id, at: entry.createdAtUtc, kind: "entry" as const, title: entry.documentNo || entry.entryType, detail: entry.note })),
+        ...promises.map((promise) => ({ id: promise.id, at: promise.createdAtUtc, kind: "promise" as const, title: promise.status, detail: promise.note })),
+        ...contacts.map((contact) => ({ id: contact.id, at: contact.atUtc, kind: "contact" as const, title: contact.outcome, detail: contact.note })),
+      ];
+      return events.sort((a, b) => b.at.localeCompare(a.at));
+    },
     setConsent: async (id, channel, status) =>
       mapCustomer(
         await apiFetch(`/customers/${id}/consent`, {
@@ -246,26 +260,17 @@ export const realApi: ApiClient = {
     allocationPreview: async () => [],
   },
   collections: {
-    today: async () => {
-      const wire = (await loadDashboard()) as { topDebtors?: { customerId?: string; name?: string; balance?: string | number }[] };
-      return (wire.topDebtors ?? []).map((row) => ({
-        customerId: row.customerId ?? "",
-        name: row.name ?? "",
-        area: "",
-        phoneE164: "",
-        balance: ledgerMoney(row.balance),
-        overdue: "0.00",
-        dpd: null,
-        reason: "overdue" as const,
-        priority: 0,
-      }));
+    today: async () => mapCollectList(await apiFetch("/collections/today")),
+    overdue: async (bucket) => mapCollectList(await apiFetch(`/collections/overdue${q({ bucket: bucket === "b0_30" ? "b1_30" : bucket })}`)),
+    promises: async (status) => (await apiFetch<unknown[]>(`/promises${q({ status: status ? toWirePtpStatus(status) : undefined })}`)).map(mapPromise),
+    createPromise: async (body) => mapPromise(await postJson("/promises", toPromiseBody(body))),
+    updatePromise: async (id, body) => {
+      const wire = toPromiseBody(body);
+      const update = { amount: wire.amount, promiseDate: wire.promiseDate, note: wire.note };
+      return mapPromise(await apiFetch(`/promises/${id}`, { method: "PUT", body: JSON.stringify(update) }));
     },
-    overdue: (bucket) => apiFetch<CollectTodayItem[]>(`/collections/overdue${q({ bucket })}`),
-    promises: (status) => listOrPage<PromiseDto>(`/promises${q({ status })}`),
-    createPromise: (body) => postJson<PromiseDto>("/promises", body),
-    updatePromise: (id, body) => apiFetch<PromiseDto>(`/promises/${id}`, { method: "PUT", body: JSON.stringify(body) }),
-    cancelPromise: (id, reason) => postJson<PromiseDto>(`/promises/${id}/cancel`, { reason }),
-    logContact: (body) => postJson<ContactAttempt>("/contact-attempts", body),
+    cancelPromise: async (id, reason) => mapPromise(await postJson(`/promises/${id}/cancel`, { reason })),
+    logContact: async (body) => mapContactAttempt(await postJson("/contact-attempts", toContactBody(body))),
     pending: () => apiFetch<PendingCollection[]>("/pending-collections"),
     submitPending: (body) => postJson<PendingCollection>("/pending-collections", body),
     approvePending: (id) => postJson<LedgerWriteResult>(`/pending-collections/${id}/approve`, {}),
@@ -299,7 +304,15 @@ export const realApi: ApiClient = {
         walletBalance: tenant ? decimalMoney((tenant as { walletBalance?: unknown }).walletBalance) : "0.00",
       });
     },
-    aging: async () => mapAgingFromSummary(await loadDashboard()),
+    aging: async () => {
+      try {
+        return mapAging(await apiFetch("/dashboard/aging"));
+      } catch (error) {
+        // An API from before collections (ADR-0008) only has the summary.
+        if (error instanceof ApiError && error.status === 404) return mapAgingFromSummary(await loadDashboard());
+        throw error;
+      }
+    },
     trends: async () => mapTrends(await loadDashboard()),
     dues: (query) => listOrPage<DuesReportRow>(`/reports/dues-by-customer${q({ from: query?.from, to: query?.to, collectorId: query?.collectorId })}`),
     collections: (query) => listOrPage<DailyCollectionRow>(`/reports/collections${q({ from: query?.from, to: query?.to })}`),

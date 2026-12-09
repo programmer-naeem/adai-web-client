@@ -5,6 +5,13 @@ import {
   toCustomerBody,
   knownFieldCode,
   ledgerMoney,
+  mapAging,
+  mapCollectList,
+  mapContactAttempt,
+  mapPromise,
+  toContactBody,
+  toPromiseBody,
+  toWirePtpStatus,
   mapChecklist,
   mapCustomer,
   mapCustomerPage,
@@ -234,5 +241,53 @@ describe("tenant, checklist, statement", () => {
       staffInvited: false,
     });
     expect(mapStatementLink({ token: "abc", url: "https://localhost:57679/public/statements/abc" }).path).toBe("/s/abc");
+  });
+});
+
+describe("collections wire (backend docs/api/collections.md)", () => {
+  it("maps collect-today rows from paisa and keeps the reason", () => {
+    const rows = mapCollectList({
+      date: "2026-12-09",
+      items: [
+        { customerId: "c1", name: "Karim", area: null, phoneE164: "+8801711111111", balance: 90_000, overdue: 2_550, dpd: 31, reason: "ptp", priority: 3, promiseDate: "2026-12-09" },
+        { customerId: "c2", name: "Rahim", balance: 500, overdue: 0, dpd: null, reason: "dueToday", priority: 2 },
+      ],
+    });
+    expect(rows[0]).toMatchObject({ customerId: "c1", area: "", balance: "900.00", overdue: "25.50", dpd: 31, reason: "ptp", promiseDate: "2026-12-09" });
+    expect(rows[1]).toMatchObject({ reason: "dueToday", dpd: null, promiseDate: undefined });
+  });
+
+  it("maps promise status, channel, and amounts, and sends paisa back", () => {
+    const promise = mapPromise({ id: "p1", customerId: "c1", customerName: "Karim", amount: 50_000, amountPaid: 20_000, promiseDate: "2026-12-10", status: "partiallyKept", channel: "whatsapp", createdAtUtc: "2026-12-09T05:00:00Z" });
+    expect(promise).toMatchObject({ status: "PartiallyKept", channel: "WhatsApp", amount: "500.00", amountPaid: "200.00" });
+    expect(mapPromise({ status: "kept", channel: "visit" })).toMatchObject({ status: "Kept", channel: "visit" });
+    expect(toPromiseBody({ customerId: "c1", amount: "500.50", promiseDate: "2026-12-10", channel: "WhatsApp" })).toEqual({ customerId: "c1", amount: 50_050, promiseDate: "2026-12-10", channel: "whatsapp", note: undefined });
+    expect(toWirePtpStatus("PartiallyKept")).toBe("partiallyKept");
+  });
+
+  it("maps contact attempts both ways", () => {
+    expect(toContactBody({ customerId: "c1", channel: "WhatsApp", outcome: "NotReachable", note: "off" })).toEqual({ customerId: "c1", channel: "whatsapp", outcome: "notReachable", note: "off" });
+    expect(mapContactAttempt({ id: "a1", customerId: "c1", channel: "call", outcome: "notReachable", atUtc: "2026-12-09T05:00:00Z", user: { name: "Mahbub" } })).toMatchObject({ channel: "Call", outcome: "NotReachable", userName: "Mahbub" });
+  });
+
+  it("maps aging buckets and folds current into the first tab", () => {
+    const aging = mapAging({
+      current: 10_000,
+      b1_30: 5_000,
+      b31_60: 0,
+      b61_90: 100,
+      b90: 2_550,
+      overdue: 7_650,
+      buckets: [
+        { key: "current", amount: 10_000, customers: 2 },
+        { key: "b1_30", amount: 5_000, customers: 1 },
+        { key: "b31_60", amount: 0, customers: 0 },
+        { key: "b61_90", amount: 100, customers: 1 },
+        { key: "b90", amount: 2_550, customers: 1 },
+      ],
+    });
+    expect(aging).toMatchObject({ current: "100.00", b1_30: "50.00", b90: "25.50", overdue: "76.50" });
+    expect(aging.buckets[0]).toEqual({ key: "b0_30", labelKey: "b0_30", amount: "150.00", customers: 2 });
+    expect(aging.buckets[3]).toEqual({ key: "b90", labelKey: "b90", amount: "25.50", customers: 1 });
   });
 });

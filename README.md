@@ -92,13 +92,11 @@ Password login uses the same number. OTP login uses purpose `login`. A user with
 
 The access token stays in memory. The refresh token is an httpOnly, Secure, SameSite=Lax cookie on `/api/auth`, rotated by `POST /api/auth/refresh`. A 401 refreshes once, then sends you to login.
 
-Customer, tenant, and wallet money on the wire is a decimal string (`"1500.00"`). Credit sales, payments, ledger rows, and the dashboard summary use integer paisa (`150000` = ৳1,500.00). A decimal string is still accepted on read.
+Customer, tenant, and wallet money on the wire is a decimal string (`"1500.00"`). Credit sales, payments, ledger rows, the dashboard summary, and collections (collect today, overdue, aging, promises) use integer paisa (`150000` = ৳1,500.00). A decimal string is still accepted on read. The collections contract is `docs/api/collections.md` in the backend repo.
 
 ### CORS the API still needs
 
-This client calls `https://localhost:57679` from `http://localhost:3000`. The backend on `main` does not send CORS headers (`ServiceConfigs` and `MiddlewareConfig` have no CORS policy). The browser will block every direct call until the API allows this origin.
-
-Add, in Development:
+This client calls `https://localhost:57679` from `http://localhost:3000`. The backend allows `http://localhost:3000` in Development (`Cors:AllowedOrigins`). Another origin needs:
 
 - Origin: `http://localhost:3000`
 - Methods: `GET, POST, PUT, PATCH, DELETE, OPTIONS`
