@@ -190,7 +190,7 @@
 - [ ] **[JUNIOR]** Reuse party handlers for /suppliers (list, create, update, delete, archive, ledger). **Depends on:** Customers backend. **AC:** same tests as customers pass for suppliers; supplier balance shown as "দেবো" (we owe).
 
 **Web / Mobile**
-- [x] **[JUNIOR]** Supplier list, form and detail pages (web) — clone customer pages with supplier wording. **AC:** matches Stitch; payable shown in red "দেবো ৳X". *(mock data, API wiring pending)*
+- [x] **[JUNIOR]** Supplier list, form and detail pages (web) — clone customer pages with supplier wording. **AC:** matches Stitch; payable shown in red "দেবো ৳X". *(real API wired to backend `/suppliers`, `/suppliers/{id}/ledger`, `/credit-purchases` and `/payments`; mock unchanged)*
 - [ ] **[JUNIOR]** Supplier list/detail/form screens (mobile). **AC:** same as web.
 
 ## 8. Ledger Entries & Balance Engine (S1.2, S1.3)
