@@ -190,7 +190,7 @@
 - [ ] **[JUNIOR]** Reuse party handlers for /suppliers (list, create, update, delete, archive, ledger). **Depends on:** Customers backend. **AC:** same tests as customers pass for suppliers; supplier balance shown as "দেবো" (we owe).
 
 **Web / Mobile**
-- [x] **[JUNIOR]** Supplier list, form and detail pages (web) — clone customer pages with supplier wording. **AC:** matches Stitch; payable shown in red "দেবো ৳X". *(mock data, API wiring pending)*
+- [x] **[JUNIOR]** Supplier list, form and detail pages (web) — clone customer pages with supplier wording. **AC:** matches Stitch; payable shown in red "দেবো ৳X". *(real API wired to backend `/suppliers`, `/suppliers/{id}/ledger`, `/credit-purchases` and `/payments`; mock unchanged)*
 - [ ] **[JUNIOR]** Supplier list/detail/form screens (mobile). **AC:** same as web.
 
 ## 8. Ledger Entries & Balance Engine (S1.2, S1.3)
@@ -229,9 +229,9 @@
 - [ ] **[JUNIOR]** AgingSnapshotJob (Hangfire, daily 00:15) writing AgingSnapshots. **Depends on:** Hangfire setup (section 11). **AC:** running twice on same day doesn't duplicate rows.
 
 **Web / Mobile**
-- [x] **[JUNIOR]** "আজ আদায় করুন" (Collect today) page/screen: list with call, WhatsApp, SMS, add-promise buttons. **AC:** matches Stitch; tel: and wa.me links open correctly on mobile. *(mock data, API wiring pending)*
-- [x] **[JUNIOR]** Overdue list with bucket tabs (০–৩০, ৩১–৬০, ৬১–৯০, ৯০+). **AC:** counts match backend totals. *(mock data, API wiring pending)*
-- [x] **[JUNIOR]** Contact attempt logging (POST /contact-attempts) dialog: outcome (promised, paid, not reachable, disputed, refused). **AC:** logged attempt appears in customer timeline. *(mock data, API wiring pending)*
+- [x] **[JUNIOR]** "আজ আদায় করুন" (Collect today) page/screen: list with call, WhatsApp, SMS, add-promise buttons. **AC:** matches Stitch; tel: and wa.me links open correctly on mobile. *(real API wired to backend `/collections/*` and `/promises`)*
+- [x] **[JUNIOR]** Overdue list with bucket tabs (০–৩০, ৩১–৬০, ৬১–৯০, ৯০+). **AC:** counts match backend totals. *(real API wired to backend `/collections/*` and `/promises`)*
+- [x] **[JUNIOR]** Contact attempt logging (POST /contact-attempts) dialog: outcome (promised, paid, not reachable, disputed, refused). **AC:** logged attempt appears in customer timeline. *(real API wired to backend `/collections/*`, `/promises`, `/contact-attempts`; real-mode timeline is composed from ledger, promises, and contact attempts)*
 
 ## 10. Promise-to-Pay (S1.5)
 
@@ -241,7 +241,7 @@
 - [ ] **[LEAD]** POST /promises (creation + superseding) and reminder pause hook (BR-7.3).
 
 **Web / Mobile**
-- [x] **[JUNIOR]** Add-promise dialog/screen (amount, date picker defaulting to tomorrow, note) and Promises list with status chips (Open/Kept/Partially kept/Broken). **AC:** matches Stitch; Bangla status labels. *(mock data, API wiring pending)*
+- [x] **[JUNIOR]** Add-promise dialog/screen (amount, date picker defaulting to tomorrow, note) and Promises list with status chips (Open/Kept/Partially kept/Broken). **AC:** matches Stitch; Bangla status labels. *(real API wired to backend `/collections/*` and `/promises`)*
 
 **Tests**
 - [ ] **[JUNIOR]** Unit tests for PTP status transitions using FakeTimeProvider (given LEAD's evaluation logic). **AC:** Kept, PartiallyKept, Broken, Superseded cases covered.

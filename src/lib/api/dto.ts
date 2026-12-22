@@ -3,6 +3,12 @@ import { paisaToMoneyString, parseMoneyToPaisa } from "@/lib/money";
 import { permissionsFor, type Permission, type Role } from "@/lib/permissions";
 import type {
   AuthResult,
+  CollectTodayItem,
+  ContactAttempt,
+  ContactAttemptInput,
+  PromiseDto,
+  PromiseInput,
+  PtpStatus,
   Channel,
   ConsentStatus,
   Customer,
@@ -437,12 +443,14 @@ export function fromWireMethod(method: unknown): PaymentMethod | undefined {
 }
 
 function directionForCustomer(type: EntryType): Direction {
-  if (type === "OpeningBalance" || type === "CreditSale" || type === "Refund") return "Dr";
+  if (type === "OpeningBalance" || type === "CreditSale" || type === "Refund" || type === "PaymentMade" || type === "PurchaseReturn") return "Dr";
   return "Cr";
 }
 
+/** The API sends camelCase codes (`paymentReceived`); the client uses PascalCase. */
 function asEntryType(value: unknown): EntryType {
-  return ENTRY_TYPES.has(value as EntryType) ? (value as EntryType) : "CreditSale";
+  const text = typeof value === "string" && value ? value.charAt(0).toUpperCase() + value.slice(1) : "";
+  return ENTRY_TYPES.has(text as EntryType) ? (text as EntryType) : "CreditSale";
 }
 
 export function mapLedgerItem(body: unknown, partyId = ""): LedgerEntry {
@@ -780,5 +788,165 @@ export function toBusinessBody(body: { name: string; nameBn?: string; businessTy
     address: body.address || null,
     defaultCreditDays: body.defaultCreditDays ?? 7,
     defaultLanguage: body.language ?? "bn",
+  };
+}
+
+/* ---------- Collections (backend docs/api/collections.md; amounts are integer paisa) ---------- */
+
+type CollectWire = {
+  customerId?: string;
+  name?: string;
+  area?: string | null;
+  phoneE164?: string | null;
+  balance?: number | string;
+  overdue?: number | string;
+  dpd?: number | null;
+  reason?: string;
+  priority?: number;
+  promiseDate?: string | null;
+};
+
+export function mapCollectItem(body: unknown): CollectTodayItem {
+  const dto = (body ?? {}) as CollectWire;
+  const reason = dto.reason === "ptp" || dto.reason === "dueToday" ? dto.reason : "overdue";
+  return {
+    customerId: dto.customerId ?? "",
+    name: dto.name ?? "",
+    area: dto.area ?? "",
+    phoneE164: dto.phoneE164 ?? "",
+    balance: ledgerMoney(dto.balance),
+    overdue: ledgerMoney(dto.overdue),
+    dpd: typeof dto.dpd === "number" ? dto.dpd : null,
+    reason,
+    priority: dto.priority ?? 0,
+    promiseDate: dto.promiseDate ?? undefined,
+  };
+}
+
+/** `{ items: [...] }` from /collections/today and /collections/overdue, or a bare array. */
+export function mapCollectList(body: unknown): CollectTodayItem[] {
+  const items = Array.isArray(body) ? body : ((body as { items?: unknown[] } | null)?.items ?? []);
+  return items.map(mapCollectItem);
+}
+
+const PTP_STATUS: Record<string, PtpStatus> = {
+  open: "Open",
+  kept: "Kept",
+  partiallykept: "PartiallyKept",
+  broken: "Broken",
+  cancelled: "Cancelled",
+};
+
+export function toWirePtpStatus(status: string): string {
+  return status ? status.charAt(0).toLowerCase() + status.slice(1) : status;
+}
+
+type PromiseWire = {
+  id?: string;
+  customerId?: string;
+  customerName?: string;
+  amount?: number | string;
+  amountPaid?: number | string;
+  promiseDate?: string;
+  status?: string;
+  channel?: string;
+  note?: string | null;
+  createdAtUtc?: string;
+};
+
+export function mapPromise(body: unknown): PromiseDto {
+  const dto = (body ?? {}) as PromiseWire;
+  const channel = dto.channel?.toLowerCase();
+  return {
+    id: dto.id ?? "",
+    customerId: dto.customerId ?? "",
+    customerName: dto.customerName ?? "",
+    amount: ledgerMoney(dto.amount),
+    amountPaid: ledgerMoney(dto.amountPaid),
+    promiseDate: dto.promiseDate ?? "",
+    status: PTP_STATUS[dto.status?.toLowerCase() ?? ""] ?? "Open",
+    note: dto.note ?? undefined,
+    channel: channel === "whatsapp" ? "WhatsApp" : channel === "visit" ? "visit" : "call",
+    createdAtUtc: dto.createdAtUtc ?? "",
+  };
+}
+
+export function toPromiseBody(body: Partial<PromiseInput>): Record<string, unknown> {
+  return {
+    customerId: body.customerId,
+    amount: body.amount === undefined ? undefined : parseMoneyToPaisa(body.amount),
+    promiseDate: body.promiseDate || undefined,
+    channel: body.channel ? body.channel.toLowerCase() : undefined,
+    note: body.note,
+  };
+}
+
+type ContactWire = {
+  id?: string;
+  customerId?: string;
+  channel?: string;
+  outcome?: string;
+  note?: string | null;
+  atUtc?: string;
+  user?: { name?: string } | null;
+};
+
+const CONTACT_CHANNEL: Record<string, ContactAttemptInput["channel"]> = { call: "Call", visit: "Visit", whatsapp: "WhatsApp" };
+const CONTACT_OUTCOME: Record<string, ContactAttemptInput["outcome"]> = {
+  promised: "Promised",
+  paid: "Paid",
+  notreachable: "NotReachable",
+  disputed: "Disputed",
+  refused: "Refused",
+};
+
+export function mapContactAttempt(body: unknown): ContactAttempt {
+  const dto = (body ?? {}) as ContactWire;
+  return {
+    id: dto.id ?? "",
+    customerId: dto.customerId ?? "",
+    channel: CONTACT_CHANNEL[dto.channel?.toLowerCase() ?? ""] ?? "Call",
+    outcome: CONTACT_OUTCOME[dto.outcome?.toLowerCase() ?? ""] ?? "NotReachable",
+    note: dto.note ?? undefined,
+    atUtc: dto.atUtc ?? "",
+    userName: dto.user?.name ?? "",
+  };
+}
+
+export function toContactBody(body: ContactAttemptInput): Record<string, unknown> {
+  return { customerId: body.customerId, channel: body.channel.toLowerCase(), outcome: body.outcome.charAt(0).toLowerCase() + body.outcome.slice(1), note: body.note };
+}
+
+type AgingWire = {
+  current?: number | string;
+  b1_30?: number | string;
+  b31_60?: number | string;
+  b61_90?: number | string;
+  b90?: number | string;
+  overdue?: number | string;
+  buckets?: { key?: string; amount?: number | string; customers?: number }[];
+};
+
+/** Backend aging (paisa) to the web shape. The web's first tab (০–৩০) is current plus 1–30 days. */
+export function mapAging(body: unknown): PartyAging {
+  const dto = (body ?? {}) as AgingWire;
+  const paisa = (value: unknown) => parseMoneyToPaisa(ledgerMoney(value));
+  const count = (key: string) => dto.buckets?.find((bucket) => bucket.key === key)?.customers ?? 0;
+  const current = paisa(dto.current);
+  const b1 = paisa(dto.b1_30);
+  return {
+    current: paisaToMoneyString(current),
+    b1_30: paisaToMoneyString(b1),
+    b31_60: ledgerMoney(dto.b31_60),
+    b61_90: ledgerMoney(dto.b61_90),
+    b90: ledgerMoney(dto.b90),
+    overdue: ledgerMoney(dto.overdue),
+    buckets: [
+      // A customer can sit in both "current" and "1–30"; the larger count is the closest single number.
+      { key: "b0_30", labelKey: "b0_30", amount: paisaToMoneyString(current + b1), customers: Math.max(count("current"), count("b1_30")) },
+      { key: "b31_60", labelKey: "b31_60", amount: ledgerMoney(dto.b31_60), customers: count("b31_60") },
+      { key: "b61_90", labelKey: "b61_90", amount: ledgerMoney(dto.b61_90), customers: count("b61_90") },
+      { key: "b90", labelKey: "b90", amount: ledgerMoney(dto.b90), customers: count("b90") },
+    ],
   };
 }
