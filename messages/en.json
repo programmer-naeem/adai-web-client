@@ -125,7 +125,11 @@
     "remind": "Remind",
     "collectedMonth": "Collected this month",
     "ptpToday": "Promises today",
-    "wallet": "Message balance"
+    "wallet": "Message balance",
+    "monthlyTrend": "Monthly trend",
+    "monthlyTrendHint": "Credit given and collected, last 6 months",
+    "creditGiven": "Credit given",
+    "collected": "Collected"
   },
   "buckets": {
     "b0_30": "0–30 days",

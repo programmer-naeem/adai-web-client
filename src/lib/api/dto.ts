@@ -15,6 +15,7 @@ import type {
   CustomerInput,
   CustomerQuery,
   DashboardSummary,
+  MonthlyTrendPoint,
   Direction,
   EntryType,
   Language,
@@ -166,6 +167,11 @@ export interface DashboardWire {
   customersWithDue?: number;
   last7Days?: { date?: string; credit?: string | number; collected?: string | number }[];
   topDebtors?: { customerId?: string; name?: string; balance?: string | number }[];
+  totalPayable?: string | number;
+  monthCollected?: string | number;
+  promisesDueToday?: number;
+  walletBalance?: string | number;
+  walletLow?: boolean;
 }
 
 export interface TenantWire {
@@ -557,13 +563,14 @@ export function mapDashboard(body: unknown, keep?: Partial<DashboardSummary>): D
   const collectedMonth = days.reduce((sum, day) => sum + parseMoneyToPaisa(ledgerMoney(day.collected)), 0);
   const mapped: DashboardSummary = {
     receivable: ledgerMoney(dto.totalReceivable),
-    payable: keep?.payable ?? "0.00",
+    payable: dto.totalPayable !== undefined ? ledgerMoney(dto.totalPayable) : (keep?.payable ?? "0.00"),
     overdue: ledgerMoney(dto.overdueAmount),
     collectedToday: ledgerMoney(dto.todayCollected),
-    collectedThisMonth: keep?.collectedThisMonth ?? paisaToMoneyString(collectedMonth),
-    ptpDueToday: keep?.ptpDueToday ?? 0,
-    walletBalance: keep?.walletBalance ?? "0.00",
-    walletLow: keep?.walletLow ?? false,
+    // An API from before the dashboard extension has no month total; the last 7 days stand in.
+    collectedThisMonth: dto.monthCollected !== undefined ? ledgerMoney(dto.monthCollected) : (keep?.collectedThisMonth ?? paisaToMoneyString(collectedMonth)),
+    ptpDueToday: dto.promisesDueToday ?? keep?.ptpDueToday ?? 0,
+    walletBalance: dto.walletBalance !== undefined ? ledgerMoney(dto.walletBalance) : (keep?.walletBalance ?? "0.00"),
+    walletLow: dto.walletLow ?? keep?.walletLow ?? false,
     customerCount: keep?.customerCount ?? dto.customersWithDue ?? 0,
     businessName: keep?.businessName ?? "",
     businessDate: keep?.businessDate ?? businessToday(),
@@ -587,6 +594,20 @@ export function toDashboardWire(summary: DashboardSummary, days: { date: string;
 export function mapTrends(body: unknown): { date: string; amount: string }[] {
   const days = ((body ?? {}) as DashboardWire).last7Days ?? [];
   return days.map((day) => ({ date: day.date ?? "", amount: ledgerMoney(day.collected) }));
+}
+
+export interface MonthlyTrendsWire {
+  months?: { month?: string; credit?: string | number; collected?: string | number; outstanding?: string | number }[];
+}
+
+export function mapMonthlyTrends(body: unknown): MonthlyTrendPoint[] {
+  const months = ((body ?? {}) as MonthlyTrendsWire).months ?? [];
+  return months.map((point) => ({
+    month: point.month ?? "",
+    credit: ledgerMoney(point.credit),
+    collected: ledgerMoney(point.collected),
+    outstanding: ledgerMoney(point.outstanding),
+  }));
 }
 
 export function mapAgingFromSummary(body: unknown): PartyAging {

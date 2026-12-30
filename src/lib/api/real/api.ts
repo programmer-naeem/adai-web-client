@@ -27,6 +27,7 @@ import {
   mapStatementLink,
   mapTenant,
   mapTrends,
+  mapMonthlyTrends,
   paymentBody,
   toBusinessBody,
   toCustomerBody,
@@ -316,6 +317,7 @@ export const realApi: ApiClient = {
       }
     },
     trends: async () => mapTrends(await loadDashboard()),
+    monthlyTrends: async (months = 6) => mapMonthlyTrends(await apiFetch(`/dashboard/trends${q({ months: String(months) })}`)),
     dues: (query) => listOrPage<DuesReportRow>(`/reports/dues-by-customer${q({ from: query?.from, to: query?.to, collectorId: query?.collectorId })}`),
     collections: (query) => listOrPage<DailyCollectionRow>(`/reports/collections${q({ from: query?.from, to: query?.to })}`),
     collectors: (query) => listOrPage<CollectorReportRow>(`/reports/collections${q({ groupBy: "collector", from: query?.from, to: query?.to })}`),

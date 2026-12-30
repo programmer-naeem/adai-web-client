@@ -1463,6 +1463,27 @@ export const mockApi: ApiClient = {
         }));
       });
     },
+    async monthlyTrends(months = 6) {
+      return withDb((db) => {
+        const actor = actorOf(db);
+        requirePerm(actor, "reports.view");
+        const visible = new Set(scopedParties(db, actor, "Customer").map((party) => party.id));
+        const entries = db.entries.filter((entry) => entry.tenantId === actor.tenantId && visible.has(entry.partyId));
+        const [year, month] = actor.today.split("-").map(Number);
+        return Array.from({ length: months }, (_, index) => {
+          const start = new Date(Date.UTC(year, month - 1 - (months - 1 - index), 1));
+          const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1));
+          const from = start.toISOString().slice(0, 10);
+          const to = end.toISOString().slice(0, 10);
+          const inMonth = entries.filter((entry) => entry.entryDate >= from && entry.entryDate < to && !entry.isReversed);
+          const sum = (type: string) => inMonth.filter((entry) => entry.entryType === type).reduce((total, entry) => total + entry.amountPaisa, 0);
+          const outstanding = entries
+            .filter((entry) => entry.entryDate < to)
+            .reduce((total, entry) => total + (entry.direction === "Dr" ? entry.amountPaisa : -entry.amountPaisa), 0);
+          return { month: from.slice(0, 7), credit: money(sum("CreditSale")), collected: money(sum("PaymentReceived")), outstanding: money(outstanding) };
+        });
+      });
+    },
     async dues() {
       return withDb((db) => {
         const actor = actorOf(db);

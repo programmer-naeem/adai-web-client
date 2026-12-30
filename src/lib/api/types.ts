@@ -409,6 +409,14 @@ export interface TrendPoint {
   amount: MoneyString;
 }
 
+/** One calendar month: credit given, cash collected, and net customer balance at month end. */
+export interface MonthlyTrendPoint {
+  month: string;
+  credit: MoneyString;
+  collected: MoneyString;
+  outstanding: MoneyString;
+}
+
 export interface CollectTodayItem {
   customerId: string;
   name: string;

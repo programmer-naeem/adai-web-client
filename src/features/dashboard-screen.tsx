@@ -2,13 +2,15 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
-import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { useAuth } from "@/components/auth-provider";
 import { Money } from "@/components/money";
 import { Badge } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 import { getApi } from "@/lib/api";
 import { formatDate, formatDateShort, weekdayShort } from "@/lib/date";
 import { formatBDT, parseMoneyToPaisa, toBnDigits } from "@/lib/money";
+import { can } from "@/lib/permissions";
 import { formatPhone } from "@/lib/phone";
 
 const AGING_COLORS = ["#0F766E", "#D97706", "#C2410C", "#BA1A1A"];
@@ -20,9 +22,12 @@ export function DashboardScreen() {
   const errors = useTranslations("errors");
   const planText = useTranslations("plan");
   const locale = useLocale() === "en" ? "en" : "bn";
+  const { user } = useAuth();
+  const showMonthly = can(user?.role, "reports.view");
   const summary = useQuery({ queryKey: ["summary"], queryFn: () => getApi().reports.summary() });
   const aging = useQuery({ queryKey: ["aging"], queryFn: () => getApi().reports.aging() });
   const trends = useQuery({ queryKey: ["trends"], queryFn: () => getApi().reports.trends() });
+  const monthly = useQuery({ queryKey: ["monthly-trends"], queryFn: () => getApi().reports.monthlyTrends(6), enabled: showMonthly });
   const today = useQuery({ queryKey: ["collect-today"], queryFn: () => getApi().collections.today() });
   const plan = useQuery({ queryKey: ["subscription"], queryFn: () => getApi().settings.subscription() });
 
@@ -32,6 +37,11 @@ export function DashboardScreen() {
   const chart = trends.data.map((point) => ({
     label: `${weekdayShort(point.date, locale)} ${formatDateShort(point.date, locale)}`,
     paisa: parseMoneyToPaisa(point.amount),
+  }));
+  const monthlyChart = (monthly.data ?? []).map((point) => ({
+    label: formatMonth(point.month, locale),
+    credit: parseMoneyToPaisa(point.credit),
+    collected: parseMoneyToPaisa(point.collected),
   }));
 
   return (
@@ -53,6 +63,12 @@ export function DashboardScreen() {
         <Stat label={t("totalPayable")} value={summary.data.payable} tone="ink" />
         <Stat label={t("collectedToday")} value={summary.data.collectedToday} tone="paid" />
         <Stat label={t("overdue")} value={summary.data.overdue} tone="overdue" />
+        <Stat label={t("collectedMonth")} value={summary.data.collectedThisMonth} tone="paid" />
+        <article className="rounded-2xl border border-line bg-white p-4">
+          <p className="text-sm text-muted">{t("ptpToday")}</p>
+          <p className="mt-2 text-2xl font-bold">{locale === "bn" ? toBnDigits(String(summary.data.ptpDueToday)) : summary.data.ptpDueToday}</p>
+        </article>
+        <Stat label={t("wallet")} value={summary.data.walletBalance} tone={summary.data.walletLow ? "overdue" : "ink"} />
       </section>
       <section className="grid gap-4 lg:grid-cols-2">
         <article className="rounded-2xl border border-line bg-white p-4">
@@ -92,6 +108,24 @@ export function DashboardScreen() {
           </ul>
         </article>
       </section>
+      {showMonthly && monthlyChart.length > 0 ? (
+        <article className="rounded-2xl border border-line bg-white p-4">
+          <h2 className="font-semibold">{t("monthlyTrend")}</h2>
+          <p className="text-sm text-muted">{t("monthlyTrendHint")}</p>
+          <div className="mt-3 h-64">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={monthlyChart}>
+                <XAxis dataKey="label" tick={{ fontSize: 11 }} interval={0} />
+                <YAxis hide />
+                <Tooltip formatter={(value, name) => [formatTip(Number(value), locale), String(name)]} />
+                <Legend />
+                <Bar dataKey="credit" name={t("creditGiven")} radius={[8, 8, 0, 0]} fill="#D97706" />
+                <Bar dataKey="collected" name={t("collected")} radius={[8, 8, 0, 0]} fill="#0F766E" />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </article>
+      ) : null}
       <section className="rounded-2xl border border-line bg-white">
         <div className="flex items-center justify-between px-4 py-3">
           <h2 className="font-semibold">{t("todayDues")}</h2>
@@ -138,6 +172,12 @@ function Stat({ label, value, tone }: { label: string; value: string; tone: "due
       <p className="mt-2 text-2xl"><Money value={value} tone={tone} className="text-2xl" /></p>
     </article>
   );
+}
+
+function formatMonth(month: string, locale: "bn" | "en") {
+  const [year, value] = month.split("-").map(Number);
+  if (!year || !value) return month;
+  return new Intl.DateTimeFormat(locale === "bn" ? "bn-BD" : "en-GB", { month: "short", year: "2-digit", timeZone: "UTC" }).format(new Date(Date.UTC(year, value - 1, 1)));
 }
 
 function formatTip(paisa: number, locale: "bn" | "en") {

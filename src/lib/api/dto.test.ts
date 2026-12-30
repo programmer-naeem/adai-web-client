@@ -16,6 +16,7 @@ import {
   mapCustomer,
   mapCustomerPage,
   mapDashboard,
+  mapMonthlyTrends,
   mapLedgerItem,
   mapSession,
   mapStatementLink,
@@ -298,5 +299,33 @@ describe("ledger entry types from the API", () => {
     expect(mapLedgerItem({ id: "e2", type: "creditPurchase", amount: 100, runningBalance: -100 })).toMatchObject({ entryType: "CreditPurchase", direction: "Cr", balanceAfter: "-1.00" });
     expect(mapLedgerItem({ id: "e3", type: "paymentMade", method: "bank", amount: 100, runningBalance: 0 })).toMatchObject({ entryType: "PaymentMade", direction: "Dr" });
     expect(mapLedgerItem({ id: "e4", type: "reversal", amount: 100, runningBalance: 0 }).entryType).toBe("Reversal");
+  });
+});
+
+describe("dashboard extension", () => {
+  it("reads payable, month collected, promises today and wallet from the API", () => {
+    const summary = mapDashboard(
+      { totalReceivable: 300000, totalPayable: 200000, monthCollected: 250000, promisesDueToday: 2, walletBalance: 4550, walletLow: true, last7Days: [] },
+      { payable: "9.00", walletBalance: "1.00" },
+    );
+    expect(summary.payable).toBe("2000.00");
+    expect(summary.collectedThisMonth).toBe("2500.00");
+    expect(summary.ptpDueToday).toBe(2);
+    expect(summary.walletBalance).toBe("45.50");
+    expect(summary.walletLow).toBe(true);
+  });
+
+  it("keeps the old fallbacks for an API without the new fields", () => {
+    const summary = mapDashboard({ totalReceivable: 100, last7Days: [{ date: "2026-12-01", collected: 500 }] }, { payable: "9.00" });
+    expect(summary.payable).toBe("9.00");
+    expect(summary.collectedThisMonth).toBe("5.00");
+    expect(summary.ptpDueToday).toBe(0);
+  });
+
+  it("maps monthly trends in paisa to money strings", () => {
+    expect(mapMonthlyTrends({ months: [{ month: "2026-11", credit: 500000, collected: 10000, outstanding: 590000 }] })).toEqual([
+      { month: "2026-11", credit: "5000.00", collected: "100.00", outstanding: "5900.00" },
+    ]);
+    expect(mapMonthlyTrends(null)).toEqual([]);
   });
 });
