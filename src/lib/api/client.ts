@@ -117,6 +117,8 @@ export interface CustomersApi {
   setConsent(id: string, channel: "Sms" | "WhatsApp", status: "OptedIn" | "OptedOut"): Promise<Customer>;
   assignCollector(id: string, collectorId: string | null): Promise<Customer>;
   createStatementLink(id: string): Promise<StatementLink>;
+  /** Revokes every active statement link for the customer (BR-9.2). Returns how many were revoked. */
+  revokeStatementLinks(id: string): Promise<number>;
 }
 
 export interface SuppliersApi {

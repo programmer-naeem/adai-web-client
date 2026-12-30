@@ -241,7 +241,11 @@
     "amount": "টাকার পরিমাণ",
     "giveCredit": "বাকি দিলাম",
     "receive": "টাকা পেলাম",
-    "noEntries": "এখনো কোনো লেনদেন নেই"
+    "noEntries": "এখনো কোনো লেনদেন নেই",
+    "revokeLink": "লিংক বন্ধ করুন",
+    "linkRevoked": "স্টেটমেন্ট লিংক বন্ধ হয়েছে",
+    "noActiveLink": "চালু কোনো লিংক নেই",
+    "statementViewed": "কাস্টমার স্টেটমেন্ট দেখেছেন"
   },
   "methods": {
     "Cash": "নগদ",

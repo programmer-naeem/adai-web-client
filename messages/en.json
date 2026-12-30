@@ -241,7 +241,11 @@
     "amount": "Amount",
     "giveCredit": "Give credit",
     "receive": "Receive payment",
-    "noEntries": "No transactions yet"
+    "noEntries": "No transactions yet",
+    "revokeLink": "Turn off link",
+    "linkRevoked": "Statement link turned off",
+    "noActiveLink": "No active link",
+    "statementViewed": "Customer viewed the statement"
   },
   "methods": {
     "Cash": "Cash",

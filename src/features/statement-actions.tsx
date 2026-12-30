@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 
 export function StatementViewLogger({ token }: { token: string }) {
   useEffect(() => {
+    // The real API logs the view when the server renders the page (BR-9.4). A second fetch would count it twice.
+    if (process.env.NEXT_PUBLIC_API_MODE === "real") return;
     const timer = window.setTimeout(() => {
       void import("@/lib/api").then(({ getApi }) => getApi().statements.publicGet(token).catch(() => undefined));
     }, 1_500);

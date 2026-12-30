@@ -750,7 +750,7 @@ export function mapChecklist(body: unknown): SetupChecklist {
 }
 
 export function mapStatementLink(body: unknown): StatementLink {
-  const dto = (body ?? {}) as { token?: string; url?: string };
+  const dto = (body ?? {}) as { token?: string; url?: string; expiresAtUtc?: string };
   const token = dto.token ?? "";
   let path = `/s/${token}`;
   if (dto.url?.startsWith("/")) path = dto.url;
@@ -762,10 +762,34 @@ export function mapStatementLink(body: unknown): StatementLink {
       path = `/s/${token}`;
     }
   }
-  return { token, path, expiresOn: "" };
+  return { token, path, expiresOn: dto.expiresAtUtc?.slice(0, 10) ?? "" };
 }
 
+/** View times (UTC ISO) from GET /customers/{id}/statement-link, newest first. */
+export function mapStatementViews(body: unknown): string[] {
+  const dto = (body ?? {}) as { recentViewsUtc?: string[] };
+  return (dto.recentViewsUtc ?? []).filter((at) => typeof at === "string" && at.length > 0).map((at) => (/[zZ]|[+-]\d\d:\d\d$/.test(at) ? at : `${at}Z`));
+}
+
+interface PublicStatementWire {
+  shopName?: string;
+  shopPhone?: string | null;
+  customerPhoneMasked?: string | null;
+  overdueAmount?: string | number;
+  entries?: { entryDate?: string; type?: string; amount?: string | number; note?: string | null; runningBalance?: string | number; direction?: string }[];
+}
+
+/** Bangla-first labels for the public page, which has no translation bundle for ledger codes. */
+const PUBLIC_ENTRY_LABELS: Record<string, { bn: string; en: string }> = {
+  creditSale: { bn: "বাকি", en: "Credit" },
+  paymentReceived: { bn: "জমা", en: "Payment" },
+  discount: { bn: "ছাড়", en: "Discount" },
+  reversal: { bn: "সংশোধন", en: "Correction" },
+  openingBalance: { bn: "আগের বাকি", en: "Opening balance" },
+};
+
 export function mapPublicStatement(body: unknown): PublicStatement {
+  if (body && typeof body === "object" && "shopName" in body) return mapApiPublicStatement(body as PublicStatementWire & { customerName?: string; balance?: string | number; language?: string });
   const dto = (body ?? {}) as Partial<PublicStatement> & { entries?: PublicStatement["entries"] };
   return {
     businessName: dto.businessName ?? "",
@@ -783,6 +807,29 @@ export function mapPublicStatement(body: unknown): PublicStatement {
       amount: ledgerMoney(entry.amount),
       direction: entry.direction === "Cr" ? "Cr" : "Dr",
       balanceAfter: ledgerMoney(entry.balanceAfter),
+    })),
+  };
+}
+
+function mapApiPublicStatement(dto: PublicStatementWire & { customerName?: string; balance?: string | number; language?: string }): PublicStatement {
+  const language = asLanguage(dto.language);
+  const name = dto.shopName ?? "";
+  return {
+    businessName: name,
+    businessPhone: dto.shopPhone ?? "",
+    logoText: name.slice(0, 1),
+    address: "",
+    customerName: dto.customerName ?? "",
+    maskedPhone: dto.customerPhoneMasked ?? "",
+    balance: ledgerMoney(dto.balance),
+    overdue: ledgerMoney(dto.overdueAmount),
+    language,
+    entries: (dto.entries ?? []).map((entry) => ({
+      date: entry.entryDate ?? "",
+      label: [PUBLIC_ENTRY_LABELS[entry.type ?? ""]?.[language] ?? entry.type ?? "", entry.note].filter(Boolean).join(" · "),
+      amount: ledgerMoney(entry.amount),
+      direction: entry.direction === "Cr" ? "Cr" : "Dr",
+      balanceAfter: ledgerMoney(entry.runningBalance),
     })),
   };
 }

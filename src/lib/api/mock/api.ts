@@ -795,6 +795,17 @@ export const mockApi: ApiClient = {
         return { token: party.statementToken!, path: `/s/${party.statementToken}`, expiresOn: party.statementExpiresOn! };
       });
     },
+    async revokeStatementLinks(id) {
+      return withDb((db) => {
+        const actor = actorOf(db);
+        if (!can(actor.role, "messages.send")) throw new ApiError(403, "FORBIDDEN");
+        const party = partyById(db, id, actor.tenantId);
+        const revoked = party.statementToken && (party.statementExpiresOn ?? "") >= actor.today ? 1 : 0;
+        party.statementToken = undefined;
+        party.statementExpiresOn = undefined;
+        return revoked;
+      });
+    },
   },
   suppliers: {
     async list(query) {

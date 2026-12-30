@@ -17,6 +17,8 @@ import {
   mapCustomerPage,
   mapDashboard,
   mapMonthlyTrends,
+  mapPublicStatement,
+  mapStatementViews,
   mapLedgerItem,
   mapSession,
   mapStatementLink,
@@ -327,5 +329,35 @@ describe("dashboard extension", () => {
       { month: "2026-11", credit: "5000.00", collected: "100.00", outstanding: "5900.00" },
     ]);
     expect(mapMonthlyTrends(null)).toEqual([]);
+  });
+});
+
+describe("statement link from the API", () => {
+  it("maps the API public statement to the page shape", () => {
+    const page = mapPublicStatement({
+      shopName: "করিম স্টোর",
+      customerName: "Fatema",
+      balance: 150000,
+      overdue: true,
+      overdueDays: 3,
+      overdueAmount: 150000,
+      shopPhone: "+8801711000000",
+      customerPhoneMasked: "+880171****670",
+      optedOut: false,
+      language: "bn",
+      entries: [{ entryDate: "2026-12-01", type: "creditSale", amount: 150000, method: null, note: "চাল", runningBalance: 150000, direction: "Dr" }],
+    });
+    expect(page.businessName).toBe("করিম স্টোর");
+    expect(page.businessPhone).toBe("+8801711000000");
+    expect(page.maskedPhone).toBe("+880171****670");
+    expect(page.balance).toBe("1500.00");
+    expect(page.overdue).toBe("1500.00");
+    expect(page.entries[0]).toEqual({ date: "2026-12-01", label: "বাকি · চাল", amount: "1500.00", direction: "Dr", balanceAfter: "1500.00" });
+  });
+
+  it("keeps the expiry date and reads view times as UTC", () => {
+    expect(mapStatementLink({ token: "abc", path: "/api/v1/public/statements/abc", expiresAtUtc: "2027-01-29T10:00:00Z" })).toEqual({ token: "abc", path: "/s/abc", expiresOn: "2027-01-29" });
+    expect(mapStatementViews({ recentViewsUtc: ["2026-12-30T10:00:00", "2026-12-29T09:00:00Z"] })).toEqual(["2026-12-30T10:00:00Z", "2026-12-29T09:00:00Z"]);
+    expect(mapStatementViews(null)).toEqual([]);
   });
 });
