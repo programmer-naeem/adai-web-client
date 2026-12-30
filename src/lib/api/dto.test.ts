@@ -17,6 +17,9 @@ import {
   mapCustomerPage,
   mapDashboard,
   mapMonthlyTrends,
+  mapDuesReport,
+  mapCollectionDays,
+  mapCollectorRows,
   mapPublicStatement,
   mapStatementViews,
   mapLedgerItem,
@@ -359,5 +362,17 @@ describe("statement link from the API", () => {
     expect(mapStatementLink({ token: "abc", path: "/api/v1/public/statements/abc", expiresAtUtc: "2027-01-29T10:00:00Z" })).toEqual({ token: "abc", path: "/s/abc", expiresOn: "2027-01-29" });
     expect(mapStatementViews({ recentViewsUtc: ["2026-12-30T10:00:00", "2026-12-29T09:00:00Z"] })).toEqual(["2026-12-30T10:00:00Z", "2026-12-29T09:00:00Z"]);
     expect(mapStatementViews(null)).toEqual([]);
+  });
+});
+
+describe("reports from the API", () => {
+  it("maps dues, days and collectors from paisa", () => {
+    expect(mapDuesReport({ items: [{ customerId: "c1", name: "Late", phoneE164: null, area: "Mirpur", balance: 300000, overdue: 300000, dpd: 12 }] })).toEqual([
+      { customerId: "c1", name: "Late", phoneE164: "", area: "Mirpur", balance: "3000.00", overdue: "3000.00", dpd: 12 },
+    ]);
+    expect(mapCollectionDays({ days: [{ date: "2026-12-30", count: 2, amount: 230000 }] })).toEqual([{ date: "2026-12-30", count: 2, amount: "2300.00" }]);
+    expect(mapCollectorRows({ collectors: [{ collectorId: "u1", name: "Test", role: "Owner", count: 2, amount: 230000 }] })).toEqual([
+      { collectorId: "u1", name: "Test", role: "Owner", count: 2, amount: "2300.00" },
+    ]);
   });
 });

@@ -55,6 +55,8 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}, attempt 
   }
   if (response.status === 204) return undefined as T;
   const text = await response.text();
+  // Report exports are CSV text, not JSON.
+  if (response.ok && (response.headers.get("Content-Type") ?? "").startsWith("text/csv")) return text as T;
   let data: unknown;
   if (text) {
     try {

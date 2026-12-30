@@ -16,6 +16,9 @@ import type {
   CustomerQuery,
   DashboardSummary,
   MonthlyTrendPoint,
+  DuesReportRow,
+  DailyCollectionRow,
+  CollectorReportRow,
   Direction,
   EntryType,
   Language,
@@ -607,6 +610,41 @@ export function mapMonthlyTrends(body: unknown): MonthlyTrendPoint[] {
     credit: ledgerMoney(point.credit),
     collected: ledgerMoney(point.collected),
     outstanding: ledgerMoney(point.outstanding),
+  }));
+}
+
+interface DuesReportWire {
+  items?: { customerId?: string; name?: string; phoneE164?: string | null; area?: string | null; balance?: string | number; overdue?: string | number; dpd?: number | null }[];
+}
+
+export function mapDuesReport(body: unknown): DuesReportRow[] {
+  return (((body ?? {}) as DuesReportWire).items ?? []).map((row) => ({
+    customerId: row.customerId ?? "",
+    name: row.name ?? "",
+    phoneE164: row.phoneE164 ?? "",
+    area: row.area ?? "",
+    balance: ledgerMoney(row.balance),
+    overdue: ledgerMoney(row.overdue),
+    dpd: row.dpd ?? null,
+  }));
+}
+
+interface CollectionsReportWire {
+  days?: { date?: string; count?: number; amount?: string | number }[];
+  collectors?: { collectorId?: string; name?: string; role?: string; count?: number; amount?: string | number }[];
+}
+
+export function mapCollectionDays(body: unknown): DailyCollectionRow[] {
+  return (((body ?? {}) as CollectionsReportWire).days ?? []).map((day) => ({ date: day.date ?? "", count: day.count ?? 0, amount: ledgerMoney(day.amount) }));
+}
+
+export function mapCollectorRows(body: unknown): CollectorReportRow[] {
+  return (((body ?? {}) as CollectionsReportWire).collectors ?? []).map((row) => ({
+    collectorId: row.collectorId ?? "",
+    name: row.name ?? "",
+    role: asRole(row.role),
+    count: row.count ?? 0,
+    amount: ledgerMoney(row.amount),
   }));
 }
 
