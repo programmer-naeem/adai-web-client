@@ -335,7 +335,7 @@
 - [ ] **[LEAD]** Full tenant export (POST /exports, GET /exports/{id}) zip of xlsx/csv with UTF-8 BOM.
 
 **Web**
-- [x] **[JUNIOR]** Reports pages with filters (date range, group, collector) and Export buttons; Import wizard (upload → errors → commit). **AC:** matches Stitch; error report downloadable. *(mock data, API wiring pending)*
+- [x] **[JUNIOR]** Reports pages with filters (date range, group, collector) and Export buttons; Import wizard (upload → errors → commit). **AC:** matches Stitch; error report downloadable. *(real API: aging, collections by day and by collector, and CSV export (Excel button); dues report mapped; import wizard still mock)*
 
 **Mobile**
 - [ ] **[JUNIOR]** Reports screen (dues by customer, collections by date) with share as PDF/Excel. **AC:** share sheet works.
