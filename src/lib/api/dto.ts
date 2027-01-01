@@ -15,6 +15,10 @@ import type {
   CustomerInput,
   CustomerQuery,
   DashboardSummary,
+  MonthlyTrendPoint,
+  DuesReportRow,
+  DailyCollectionRow,
+  CollectorReportRow,
   Direction,
   EntryType,
   Language,
@@ -166,6 +170,11 @@ export interface DashboardWire {
   customersWithDue?: number;
   last7Days?: { date?: string; credit?: string | number; collected?: string | number }[];
   topDebtors?: { customerId?: string; name?: string; balance?: string | number }[];
+  totalPayable?: string | number;
+  monthCollected?: string | number;
+  promisesDueToday?: number;
+  walletBalance?: string | number;
+  walletLow?: boolean;
 }
 
 export interface TenantWire {
@@ -557,13 +566,14 @@ export function mapDashboard(body: unknown, keep?: Partial<DashboardSummary>): D
   const collectedMonth = days.reduce((sum, day) => sum + parseMoneyToPaisa(ledgerMoney(day.collected)), 0);
   const mapped: DashboardSummary = {
     receivable: ledgerMoney(dto.totalReceivable),
-    payable: keep?.payable ?? "0.00",
+    payable: dto.totalPayable !== undefined ? ledgerMoney(dto.totalPayable) : (keep?.payable ?? "0.00"),
     overdue: ledgerMoney(dto.overdueAmount),
     collectedToday: ledgerMoney(dto.todayCollected),
-    collectedThisMonth: keep?.collectedThisMonth ?? paisaToMoneyString(collectedMonth),
-    ptpDueToday: keep?.ptpDueToday ?? 0,
-    walletBalance: keep?.walletBalance ?? "0.00",
-    walletLow: keep?.walletLow ?? false,
+    // An API from before the dashboard extension has no month total; the last 7 days stand in.
+    collectedThisMonth: dto.monthCollected !== undefined ? ledgerMoney(dto.monthCollected) : (keep?.collectedThisMonth ?? paisaToMoneyString(collectedMonth)),
+    ptpDueToday: dto.promisesDueToday ?? keep?.ptpDueToday ?? 0,
+    walletBalance: dto.walletBalance !== undefined ? ledgerMoney(dto.walletBalance) : (keep?.walletBalance ?? "0.00"),
+    walletLow: dto.walletLow ?? keep?.walletLow ?? false,
     customerCount: keep?.customerCount ?? dto.customersWithDue ?? 0,
     businessName: keep?.businessName ?? "",
     businessDate: keep?.businessDate ?? businessToday(),
@@ -587,6 +597,55 @@ export function toDashboardWire(summary: DashboardSummary, days: { date: string;
 export function mapTrends(body: unknown): { date: string; amount: string }[] {
   const days = ((body ?? {}) as DashboardWire).last7Days ?? [];
   return days.map((day) => ({ date: day.date ?? "", amount: ledgerMoney(day.collected) }));
+}
+
+export interface MonthlyTrendsWire {
+  months?: { month?: string; credit?: string | number; collected?: string | number; outstanding?: string | number }[];
+}
+
+export function mapMonthlyTrends(body: unknown): MonthlyTrendPoint[] {
+  const months = ((body ?? {}) as MonthlyTrendsWire).months ?? [];
+  return months.map((point) => ({
+    month: point.month ?? "",
+    credit: ledgerMoney(point.credit),
+    collected: ledgerMoney(point.collected),
+    outstanding: ledgerMoney(point.outstanding),
+  }));
+}
+
+interface DuesReportWire {
+  items?: { customerId?: string; name?: string; phoneE164?: string | null; area?: string | null; balance?: string | number; overdue?: string | number; dpd?: number | null }[];
+}
+
+export function mapDuesReport(body: unknown): DuesReportRow[] {
+  return (((body ?? {}) as DuesReportWire).items ?? []).map((row) => ({
+    customerId: row.customerId ?? "",
+    name: row.name ?? "",
+    phoneE164: row.phoneE164 ?? "",
+    area: row.area ?? "",
+    balance: ledgerMoney(row.balance),
+    overdue: ledgerMoney(row.overdue),
+    dpd: row.dpd ?? null,
+  }));
+}
+
+interface CollectionsReportWire {
+  days?: { date?: string; count?: number; amount?: string | number }[];
+  collectors?: { collectorId?: string; name?: string; role?: string; count?: number; amount?: string | number }[];
+}
+
+export function mapCollectionDays(body: unknown): DailyCollectionRow[] {
+  return (((body ?? {}) as CollectionsReportWire).days ?? []).map((day) => ({ date: day.date ?? "", count: day.count ?? 0, amount: ledgerMoney(day.amount) }));
+}
+
+export function mapCollectorRows(body: unknown): CollectorReportRow[] {
+  return (((body ?? {}) as CollectionsReportWire).collectors ?? []).map((row) => ({
+    collectorId: row.collectorId ?? "",
+    name: row.name ?? "",
+    role: asRole(row.role),
+    count: row.count ?? 0,
+    amount: ledgerMoney(row.amount),
+  }));
 }
 
 export function mapAgingFromSummary(body: unknown): PartyAging {
@@ -729,7 +788,7 @@ export function mapChecklist(body: unknown): SetupChecklist {
 }
 
 export function mapStatementLink(body: unknown): StatementLink {
-  const dto = (body ?? {}) as { token?: string; url?: string };
+  const dto = (body ?? {}) as { token?: string; url?: string; expiresAtUtc?: string };
   const token = dto.token ?? "";
   let path = `/s/${token}`;
   if (dto.url?.startsWith("/")) path = dto.url;
@@ -741,10 +800,34 @@ export function mapStatementLink(body: unknown): StatementLink {
       path = `/s/${token}`;
     }
   }
-  return { token, path, expiresOn: "" };
+  return { token, path, expiresOn: dto.expiresAtUtc?.slice(0, 10) ?? "" };
 }
 
+/** View times (UTC ISO) from GET /customers/{id}/statement-link, newest first. */
+export function mapStatementViews(body: unknown): string[] {
+  const dto = (body ?? {}) as { recentViewsUtc?: string[] };
+  return (dto.recentViewsUtc ?? []).filter((at) => typeof at === "string" && at.length > 0).map((at) => (/[zZ]|[+-]\d\d:\d\d$/.test(at) ? at : `${at}Z`));
+}
+
+interface PublicStatementWire {
+  shopName?: string;
+  shopPhone?: string | null;
+  customerPhoneMasked?: string | null;
+  overdueAmount?: string | number;
+  entries?: { entryDate?: string; type?: string; amount?: string | number; note?: string | null; runningBalance?: string | number; direction?: string }[];
+}
+
+/** Bangla-first labels for the public page, which has no translation bundle for ledger codes. */
+const PUBLIC_ENTRY_LABELS: Record<string, { bn: string; en: string }> = {
+  creditSale: { bn: "বাকি", en: "Credit" },
+  paymentReceived: { bn: "জমা", en: "Payment" },
+  discount: { bn: "ছাড়", en: "Discount" },
+  reversal: { bn: "সংশোধন", en: "Correction" },
+  openingBalance: { bn: "আগের বাকি", en: "Opening balance" },
+};
+
 export function mapPublicStatement(body: unknown): PublicStatement {
+  if (body && typeof body === "object" && "shopName" in body) return mapApiPublicStatement(body as PublicStatementWire & { customerName?: string; balance?: string | number; language?: string });
   const dto = (body ?? {}) as Partial<PublicStatement> & { entries?: PublicStatement["entries"] };
   return {
     businessName: dto.businessName ?? "",
@@ -762,6 +845,29 @@ export function mapPublicStatement(body: unknown): PublicStatement {
       amount: ledgerMoney(entry.amount),
       direction: entry.direction === "Cr" ? "Cr" : "Dr",
       balanceAfter: ledgerMoney(entry.balanceAfter),
+    })),
+  };
+}
+
+function mapApiPublicStatement(dto: PublicStatementWire & { customerName?: string; balance?: string | number; language?: string }): PublicStatement {
+  const language = asLanguage(dto.language);
+  const name = dto.shopName ?? "";
+  return {
+    businessName: name,
+    businessPhone: dto.shopPhone ?? "",
+    logoText: name.slice(0, 1),
+    address: "",
+    customerName: dto.customerName ?? "",
+    maskedPhone: dto.customerPhoneMasked ?? "",
+    balance: ledgerMoney(dto.balance),
+    overdue: ledgerMoney(dto.overdueAmount),
+    language,
+    entries: (dto.entries ?? []).map((entry) => ({
+      date: entry.entryDate ?? "",
+      label: [PUBLIC_ENTRY_LABELS[entry.type ?? ""]?.[language] ?? entry.type ?? "", entry.note].filter(Boolean).join(" · "),
+      amount: ledgerMoney(entry.amount),
+      direction: entry.direction === "Cr" ? "Cr" : "Dr",
+      balanceAfter: ledgerMoney(entry.runningBalance),
     })),
   };
 }

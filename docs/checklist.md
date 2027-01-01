@@ -283,8 +283,8 @@
 - [ ] **[JUNIOR]** GET /customers/{id}/statement.pdf?from=&to= (opening balance, entries, closing balance, Bangla font). **AC:** totals match ledger for the range.
 
 **Web**
-- [x] **[JUNIOR]** Public page s/[token] (SSR, mobile-first, noindex, Bangla/English by customer language, business branding, PDF button, "Stop messages", "Call business"). **AC:** Lighthouse mobile performance ≥ 90; friendly 404 page in Bangla. ✅ (web PR #7, mock data)
-- [x] **[JUNIOR]** "Share statement link" button on customer detail (copy + WhatsApp share) and "Viewed on …" in timeline. **AC:** link copies; view appears after opening the link. *(mock data, API wiring pending)*
+- [x] **[JUNIOR]** Public page s/[token] (SSR, mobile-first, noindex, Bangla/English by customer language, business branding, PDF button, "Stop messages", "Call business"). **AC:** Lighthouse mobile performance ≥ 90; friendly 404 page in Bangla. ✅ (web PR #7; real API mapping added, masked phone, overdue amount, one view per open)
+- [x] **[JUNIOR]** "Share statement link" button on customer detail (copy + WhatsApp share) and "Viewed on …" in timeline. **AC:** link copies; view appears after opening the link. *(real API: share, "Turn off link" (revoke) and "Customer viewed the statement" rows from `/customers/{id}/statement-link`; checked in a real run)*
 
 ## 13. Collector App, Approvals & Cash Hand-over (S1.13, S1.14)
 
@@ -320,7 +320,7 @@
 - [ ] **[LEAD]** OwnerDigestJob (per-tenant digest time, WhatsApp/SMS/push, idempotent once per day).
 
 **Web**
-- [x] **[JUNIOR]** Dashboard page: cards (মোট পাওনা, মোট দেনা, overdue, আজ আদায়, এ মাসে আদায়, আজকের প্রতিশ্রুতি, wallet), aging chart (Recharts), top debtors list. **AC:** matches Stitch; loads < 1.5 s on demo data. *(mock data, API wiring pending)*
+- [x] **[JUNIOR]** Dashboard page: cards (মোট পাওনা, মোট দেনা, overdue, আজ আদায়, এ মাসে আদায়, আজকের প্রতিশ্রুতি, wallet), aging chart (Recharts), top debtors list. **AC:** matches Stitch; loads < 1.5 s on demo data. *(real API wired: all seven cards from `/dashboard/summary`, 6-month chart from `/dashboard/trends`; load time not measured)*
 
 **Mobile**
 - [ ] **[JUNIOR]** Home screen with the same cards (big Bangla numbers) and quick actions (বাকি দিন, জমা নিন, আজ আদায়). **AC:** matches Stitch.
@@ -335,7 +335,7 @@
 - [ ] **[LEAD]** Full tenant export (POST /exports, GET /exports/{id}) zip of xlsx/csv with UTF-8 BOM.
 
 **Web**
-- [x] **[JUNIOR]** Reports pages with filters (date range, group, collector) and Export buttons; Import wizard (upload → errors → commit). **AC:** matches Stitch; error report downloadable. *(mock data, API wiring pending)*
+- [x] **[JUNIOR]** Reports pages with filters (date range, group, collector) and Export buttons; Import wizard (upload → errors → commit). **AC:** matches Stitch; error report downloadable. *(real API: aging, collections by day and by collector, and CSV export (Excel button); dues report mapped; import wizard still mock)*
 
 **Mobile**
 - [ ] **[JUNIOR]** Reports screen (dues by customer, collections by date) with share as PDF/Excel. **AC:** share sheet works.

@@ -11,7 +11,7 @@ import { useToast } from "@/components/ui/toast";
 import { CustomerLedger, ReverseDialog } from "@/features/customer-ledger";
 import { Link, useRouter } from "@/i18n/navigation";
 import { getApi, isApiError } from "@/lib/api";
-import { businessToday, formatDate } from "@/lib/date";
+import { businessToday, formatDate, formatDateTime } from "@/lib/date";
 import { errorCode } from "@/lib/errors";
 import { idempotencyKey } from "@/lib/idempotency";
 import { paisaToMoneyString, parseMoneyToPaisa } from "@/lib/money";
@@ -84,6 +84,7 @@ function LedgerView({ party, kind, tab }: { party: Customer; kind: "customer" | 
           <a className="inline-flex min-h-12 items-center rounded-xl border border-line px-4 font-semibold" href={telHref(party.phoneE164)}>{t("call")}</a>
           {kind === "customer" ? <a className="inline-flex min-h-12 items-center rounded-xl border border-line px-4 font-semibold" href={whatsAppHref(party.phoneE164)}>{t("whatsapp")}</a> : null}
           {kind === "customer" ? <ShareButton id={party.id} /> : null}
+          {kind === "customer" && can(user?.role, "messages.send") ? <RevokeLinkButton id={party.id} /> : null}
           {kind === "customer" && can(user?.role, "customers.delete") ? <ArchiveButton id={party.id} /> : null}
           {kind === "customer" && can(user?.role, "customers.delete") ? <DeleteButton id={party.id} /> : null}
           <Button variant="ghost" onClick={() => window.print()}>{t("pdf")}</Button>
@@ -127,8 +128,17 @@ function LedgerView({ party, kind, tab }: { party: Customer; kind: "customer" | 
         <ul className="flex flex-col gap-2">
           {(timeline.data ?? []).map((item) => (
             <li key={item.id} className="rounded-2xl border border-line bg-white p-4">
-              <p className="font-semibold">{item.title}</p>
-              <p className="text-sm text-muted">{item.detail}</p>
+              {item.kind === "statement" ? (
+                <>
+                  <p className="font-semibold">{t("statementViewed")}</p>
+                  <p className="text-sm text-muted">{formatDateTime(item.at, locale)}</p>
+                </>
+              ) : (
+                <>
+                  <p className="font-semibold">{item.title}</p>
+                  <p className="text-sm text-muted">{item.detail}</p>
+                </>
+              )}
             </li>
           ))}
         </ul>
@@ -172,6 +182,26 @@ function DeleteButton({ id }: { id: string }) {
         toast(errors(errorCode(error) as "UNKNOWN"), "danger");
       }
     }}>{common("delete")}</Button>
+  );
+}
+
+function RevokeLinkButton({ id }: { id: string }) {
+  const t = useTranslations("ledger");
+  const errors = useTranslations("errors");
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button variant="ghost" data-testid="revoke-statement" disabled={busy} onClick={async () => {
+      setBusy(true);
+      try {
+        const count = await getApi().customers.revokeStatementLinks(id);
+        toast(count > 0 ? t("linkRevoked") : t("noActiveLink"));
+      } catch (error) {
+        toast(errors(errorCode(error) as "UNKNOWN"), "danger");
+      } finally {
+        setBusy(false);
+      }
+    }}>{t("revokeLink")}</Button>
   );
 }
 

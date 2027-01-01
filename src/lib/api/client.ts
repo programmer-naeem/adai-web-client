@@ -68,6 +68,7 @@ import type {
   TenantProfile,
   TenantSettings,
   TrendPoint,
+  MonthlyTrendPoint,
   UpdateMeRequest,
   UpdateTenantRequest,
   Wallet,
@@ -116,6 +117,8 @@ export interface CustomersApi {
   setConsent(id: string, channel: "Sms" | "WhatsApp", status: "OptedIn" | "OptedOut"): Promise<Customer>;
   assignCollector(id: string, collectorId: string | null): Promise<Customer>;
   createStatementLink(id: string): Promise<StatementLink>;
+  /** Revokes every active statement link for the customer (BR-9.2). Returns how many were revoked. */
+  revokeStatementLinks(id: string): Promise<number>;
 }
 
 export interface SuppliersApi {
@@ -182,6 +185,7 @@ export interface ReportsApi {
   summary(): Promise<DashboardSummary>;
   aging(): Promise<PartyAging>;
   trends(): Promise<TrendPoint[]>;
+  monthlyTrends(months?: number): Promise<MonthlyTrendPoint[]>;
   dues(query?: { from?: string; to?: string; collectorId?: string }): Promise<DuesReportRow[]>;
   collections(query?: { from?: string; to?: string }): Promise<DailyCollectionRow[]>;
   collectors(query?: { from?: string; to?: string }): Promise<CollectorReportRow[]>;

@@ -25,8 +25,13 @@ import {
   mapSession,
   mapSessionRow,
   mapStatementLink,
+  mapStatementViews,
   mapTenant,
   mapTrends,
+  mapMonthlyTrends,
+  mapDuesReport,
+  mapCollectionDays,
+  mapCollectorRows,
   paymentBody,
   toBusinessBody,
   toCustomerBody,
@@ -211,17 +216,20 @@ export const realApi: ApiClient = {
       ),
     aging: async (id) => mapAging(await apiFetch(`/customers/${id}/aging`)),
     messages: (id) => listOrPage<OutboundMessage>(`/customers/${id}/messages`),
-    // The API has no timeline route yet. Compose it from the ledger, promises, and contact attempts.
+    // The API has no timeline route yet. Compose it from the ledger, promises, contact attempts, and statement views.
     timeline: async (id) => {
-      const [ledger, promises, contacts] = await Promise.all([
+      const [ledger, promises, contacts, views] = await Promise.all([
         apiFetch(`/customers/${id}/ledger${q({ page: 1, pageSize: 50 })}`).then((page) => mapLedgerPage(page, id).items),
         apiFetch<unknown[]>(`/promises${q({ customerId: id })}`).then((rows) => rows.map(mapPromise)),
         apiFetch<unknown[]>(`/customers/${id}/contact-attempts`).then((rows) => rows.map(mapContactAttempt)),
+        // Viewers may not read the share link; the timeline still loads without views.
+        apiFetch<unknown>(`/customers/${id}/statement-link`).then(mapStatementViews).catch(() => [] as string[]),
       ]);
       const events: TimelineEvent[] = [
         ...ledger.map((entry) => ({ id: entry.id, at: entry.createdAtUtc, kind: "entry" as const, title: entry.documentNo || entry.entryType, detail: entry.note })),
         ...promises.map((promise) => ({ id: promise.id, at: promise.createdAtUtc, kind: "promise" as const, title: promise.status, detail: promise.note })),
         ...contacts.map((contact) => ({ id: contact.id, at: contact.atUtc, kind: "contact" as const, title: contact.outcome, detail: contact.note })),
+        ...views.map((at, index) => ({ id: `view-${index}-${at}`, at, kind: "statement" as const, title: "viewed", detail: at })),
       ];
       return events.sort((a, b) => b.at.localeCompare(a.at));
     },
@@ -234,6 +242,7 @@ export const realApi: ApiClient = {
       ),
     assignCollector: async (id, collectorId) => mapCustomer(await apiFetch(`/customers/${id}/collector`, { method: "PUT", body: JSON.stringify({ collectorId }) })),
     createStatementLink: async (id) => mapStatementLink(await postJson(`/customers/${id}/statement-link`, {})),
+    revokeStatementLinks: async (id) => ((await postJson<{ revoked?: number }>(`/customers/${id}/statement-link/revoke`, {})).revoked ?? 0),
   },
   suppliers: {
     list: async (query) => mapCustomerPage(await apiFetch(`/suppliers${q({ search: query?.search, page: query?.page, pageSize: query?.pageSize })}`)),
@@ -316,9 +325,10 @@ export const realApi: ApiClient = {
       }
     },
     trends: async () => mapTrends(await loadDashboard()),
-    dues: (query) => listOrPage<DuesReportRow>(`/reports/dues-by-customer${q({ from: query?.from, to: query?.to, collectorId: query?.collectorId })}`),
-    collections: (query) => listOrPage<DailyCollectionRow>(`/reports/collections${q({ from: query?.from, to: query?.to })}`),
-    collectors: (query) => listOrPage<CollectorReportRow>(`/reports/collections${q({ groupBy: "collector", from: query?.from, to: query?.to })}`),
+    monthlyTrends: async (months = 6) => mapMonthlyTrends(await apiFetch(`/dashboard/trends${q({ months: String(months) })}`)),
+    dues: async (query) => mapDuesReport(await apiFetch(`/reports/dues-by-customer${q({ collectorId: query?.collectorId })}`)),
+    collections: async (query) => mapCollectionDays(await apiFetch(`/reports/collections${q({ from: query?.from, to: query?.to })}`)),
+    collectors: async (query) => mapCollectorRows(await apiFetch(`/reports/collections${q({ groupBy: "collector", from: query?.from, to: query?.to })}`)),
     exportCsv: (report) => apiFetch<string>(`/reports/${report}/export${q({ format: "csv" })}`),
   },
   settings: {

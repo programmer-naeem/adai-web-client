@@ -16,6 +16,12 @@ import {
   mapCustomer,
   mapCustomerPage,
   mapDashboard,
+  mapMonthlyTrends,
+  mapDuesReport,
+  mapCollectionDays,
+  mapCollectorRows,
+  mapPublicStatement,
+  mapStatementViews,
   mapLedgerItem,
   mapSession,
   mapStatementLink,
@@ -298,5 +304,75 @@ describe("ledger entry types from the API", () => {
     expect(mapLedgerItem({ id: "e2", type: "creditPurchase", amount: 100, runningBalance: -100 })).toMatchObject({ entryType: "CreditPurchase", direction: "Cr", balanceAfter: "-1.00" });
     expect(mapLedgerItem({ id: "e3", type: "paymentMade", method: "bank", amount: 100, runningBalance: 0 })).toMatchObject({ entryType: "PaymentMade", direction: "Dr" });
     expect(mapLedgerItem({ id: "e4", type: "reversal", amount: 100, runningBalance: 0 }).entryType).toBe("Reversal");
+  });
+});
+
+describe("dashboard extension", () => {
+  it("reads payable, month collected, promises today and wallet from the API", () => {
+    const summary = mapDashboard(
+      { totalReceivable: 300000, totalPayable: 200000, monthCollected: 250000, promisesDueToday: 2, walletBalance: 4550, walletLow: true, last7Days: [] },
+      { payable: "9.00", walletBalance: "1.00" },
+    );
+    expect(summary.payable).toBe("2000.00");
+    expect(summary.collectedThisMonth).toBe("2500.00");
+    expect(summary.ptpDueToday).toBe(2);
+    expect(summary.walletBalance).toBe("45.50");
+    expect(summary.walletLow).toBe(true);
+  });
+
+  it("keeps the old fallbacks for an API without the new fields", () => {
+    const summary = mapDashboard({ totalReceivable: 100, last7Days: [{ date: "2026-12-01", collected: 500 }] }, { payable: "9.00" });
+    expect(summary.payable).toBe("9.00");
+    expect(summary.collectedThisMonth).toBe("5.00");
+    expect(summary.ptpDueToday).toBe(0);
+  });
+
+  it("maps monthly trends in paisa to money strings", () => {
+    expect(mapMonthlyTrends({ months: [{ month: "2026-11", credit: 500000, collected: 10000, outstanding: 590000 }] })).toEqual([
+      { month: "2026-11", credit: "5000.00", collected: "100.00", outstanding: "5900.00" },
+    ]);
+    expect(mapMonthlyTrends(null)).toEqual([]);
+  });
+});
+
+describe("statement link from the API", () => {
+  it("maps the API public statement to the page shape", () => {
+    const page = mapPublicStatement({
+      shopName: "করিম স্টোর",
+      customerName: "Fatema",
+      balance: 150000,
+      overdue: true,
+      overdueDays: 3,
+      overdueAmount: 150000,
+      shopPhone: "+8801711000000",
+      customerPhoneMasked: "+880171****670",
+      optedOut: false,
+      language: "bn",
+      entries: [{ entryDate: "2026-12-01", type: "creditSale", amount: 150000, method: null, note: "চাল", runningBalance: 150000, direction: "Dr" }],
+    });
+    expect(page.businessName).toBe("করিম স্টোর");
+    expect(page.businessPhone).toBe("+8801711000000");
+    expect(page.maskedPhone).toBe("+880171****670");
+    expect(page.balance).toBe("1500.00");
+    expect(page.overdue).toBe("1500.00");
+    expect(page.entries[0]).toEqual({ date: "2026-12-01", label: "বাকি · চাল", amount: "1500.00", direction: "Dr", balanceAfter: "1500.00" });
+  });
+
+  it("keeps the expiry date and reads view times as UTC", () => {
+    expect(mapStatementLink({ token: "abc", path: "/api/v1/public/statements/abc", expiresAtUtc: "2027-01-29T10:00:00Z" })).toEqual({ token: "abc", path: "/s/abc", expiresOn: "2027-01-29" });
+    expect(mapStatementViews({ recentViewsUtc: ["2026-12-30T10:00:00", "2026-12-29T09:00:00Z"] })).toEqual(["2026-12-30T10:00:00Z", "2026-12-29T09:00:00Z"]);
+    expect(mapStatementViews(null)).toEqual([]);
+  });
+});
+
+describe("reports from the API", () => {
+  it("maps dues, days and collectors from paisa", () => {
+    expect(mapDuesReport({ items: [{ customerId: "c1", name: "Late", phoneE164: null, area: "Mirpur", balance: 300000, overdue: 300000, dpd: 12 }] })).toEqual([
+      { customerId: "c1", name: "Late", phoneE164: "", area: "Mirpur", balance: "3000.00", overdue: "3000.00", dpd: 12 },
+    ]);
+    expect(mapCollectionDays({ days: [{ date: "2026-12-30", count: 2, amount: 230000 }] })).toEqual([{ date: "2026-12-30", count: 2, amount: "2300.00" }]);
+    expect(mapCollectorRows({ collectors: [{ collectorId: "u1", name: "Test", role: "Owner", count: 2, amount: 230000 }] })).toEqual([
+      { collectorId: "u1", name: "Test", role: "Owner", count: 2, amount: "2300.00" },
+    ]);
   });
 });
